@@ -42,3 +42,14 @@ python win32\make_installer.py release\installer.exe
 ```
 
 See [HANDOFF_WIN11.md](HANDOFF_WIN11.md) for full technical details, plugin DLL build steps (`libsbprev.dll`, `libsbengine.dll`), and porting notes.
+
+---
+
+## Credits
+
+- **Original Stremio Origin Project & Developer:** [`stremio-origin`](https://github.com/stremio-origin) ([`stremio-origin/webos`](https://github.com/stremio-origin/webos), [`androidtv`](https://github.com/stremio-origin/androidtv), [`tizen`](https://github.com/stremio-origin/tizen), [`android-phone`](https://github.com/stremio-origin/android-phone), [`ios`](https://github.com/stremio-origin/ios)) by [`simussu`](https://ko-fi.com/simussu).
+- **Stremio:** [`Stremio`](https://github.com/Stremio) and the Stremio addon ecosystem ([stremio.com](https://www.stremio.com/)).
+- **Torrents:** [`NuvioMedia/nuvio-engine`](https://github.com/NuvioMedia/nuvio-engine) (GPL-3.0) and `libtorrent`.
+- **Media & Rendering:** `libmpv`, `FFmpeg`, `ANGLE`, `SDL2`, `FreeType`, `HarfBuzz`, `FriBidi`, `libass`, `libcurl`, `libwebp`.
+- **Assets:** [Interface Sounds](https://kenney.nl/assets/interface-sounds) by Kenney (CC0), [`liquid-glass-react`](https://github.com/rdev/liquid-glass-react) by rdev, and [Twemoji](https://github.com/jdecked/twemoji) flags (CC-BY 4.0).
+
