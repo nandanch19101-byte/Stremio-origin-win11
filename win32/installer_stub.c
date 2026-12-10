@@ -10,6 +10,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef HAS_GENERATED_CHANGELOG
+#include "changelog_inc.h"
+#else
+static const char INSTALLER_CHANGELOG_TEXT[] =
+    "v1.0.0 - Initial Windows 11 Release\r\n"
+    "* Native Windows 11 port with libmpv, P2P torrent streaming, and LAN Cast.\r\n"
+    "* Allow Windows Firewall access on Private/Local networks for Casting & P2P.";
+#endif
+
 #define NV_COMPRESS_ALGORITHM_LZMS 5
 typedef BOOL (WINAPI *PFN_CreateDecompressor)(DWORD, void *, HANDLE *);
 typedef BOOL (WINAPI *PFN_Decompress)(HANDLE, const void *, SIZE_T, void *, SIZE_T, SIZE_T *);
@@ -404,7 +413,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmdLine, int nCmdSh
   wc.lpszClassName = "StremioOriginWin11Setup";
   RegisterClassA(&wc);
 
-  int ww = 480, wh = 305;
+  int ww = 540, wh = 475;
   int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
   st.hwnd = CreateWindowExA(WS_EX_DLGMODALFRAME, wc.lpszClassName,
                             "Stremio Origin for Windows 11 - Setup",
@@ -419,38 +428,44 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmdLine, int nCmdSh
                   : (HFONT)GetStockObject(DEFAULT_GUI_FONT);
 
   HWND hT1 = CreateWindowA("STATIC", "Install Stremio Origin (Unofficial Windows 11 Port)",
-                           WS_CHILD | WS_VISIBLE, 18, 16, 438, 20, st.hwnd, NULL, hInst, NULL);
+                           WS_CHILD | WS_VISIBLE, 18, 14, 498, 20, st.hwnd, NULL, hInst, NULL);
   HWND hT2 = CreateWindowA("STATIC", "Includes all required runtime DLLs, ANGLE GLES2, shaders, and fonts.",
-                           WS_CHILD | WS_VISIBLE, 18, 38, 438, 18, st.hwnd, NULL, hInst, NULL);
+                           WS_CHILD | WS_VISIBLE, 18, 36, 498, 18, st.hwnd, NULL, hInst, NULL);
+  HWND hTc = CreateWindowA("STATIC", "Release Notes & Changelog:",
+                           WS_CHILD | WS_VISIBLE, 18, 62, 260, 18, st.hwnd, NULL, hInst, NULL);
+  HWND hLog = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", INSTALLER_CHANGELOG_TEXT,
+                              WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL |
+                              ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
+                              18, 82, 498, 148, st.hwnd, NULL, hInst, NULL);
   HWND hT3 = CreateWindowA("STATIC", "Destination folder:",
-                           WS_CHILD | WS_VISIBLE, 18, 66, 200, 18, st.hwnd, NULL, hInst, NULL);
+                           WS_CHILD | WS_VISIBLE, 18, 240, 200, 18, st.hwnd, NULL, hInst, NULL);
   st.hDir = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", st.installDir,
                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
-                            18, 86, 344, 24, st.hwnd, (HMENU)(INT_PTR)ID_ED_DIR, hInst, NULL);
+                            18, 260, 404, 24, st.hwnd, (HMENU)(INT_PTR)ID_ED_DIR, hInst, NULL);
   st.hBrowse = CreateWindowA("BUTTON", "Browse...",
                              WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-                             370, 85, 84, 26, st.hwnd, (HMENU)(INT_PTR)ID_BTN_BROWSE, hInst, NULL);
+                             430, 259, 86, 26, st.hwnd, (HMENU)(INT_PTR)ID_BTN_BROWSE, hInst, NULL);
   st.hStart = CreateWindowA("BUTTON", "Create Start Menu shortcut",
                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-                            18, 122, 240, 20, st.hwnd, (HMENU)(INT_PTR)ID_CHK_START, hInst, NULL);
+                            18, 294, 240, 20, st.hwnd, (HMENU)(INT_PTR)ID_CHK_START, hInst, NULL);
   st.hDesk = CreateWindowA("BUTTON", "Create Desktop shortcut",
                            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-                           18, 146, 240, 20, st.hwnd, (HMENU)(INT_PTR)ID_CHK_DESK, hInst, NULL);
+                           18, 318, 240, 20, st.hwnd, (HMENU)(INT_PTR)ID_CHK_DESK, hInst, NULL);
   st.hLaunch = CreateWindowA("BUTTON", "Launch Stremio Origin after installation",
                              WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-                             18, 170, 240, 20, st.hwnd, (HMENU)(INT_PTR)ID_CHK_LAUNCH, hInst, NULL);
+                             18, 342, 260, 20, st.hwnd, (HMENU)(INT_PTR)ID_CHK_LAUNCH, hInst, NULL);
   st.hStatus = CreateWindowA("STATIC", "Ready to install.",
-                             WS_CHILD | WS_VISIBLE, 18, 198, 436, 18, st.hwnd, (HMENU)(INT_PTR)ID_ST_STATUS, hInst, NULL);
+                             WS_CHILD | WS_VISIBLE, 18, 370, 498, 18, st.hwnd, (HMENU)(INT_PTR)ID_ST_STATUS, hInst, NULL);
   st.hProg = CreateWindowExA(0, PROGRESS_CLASSA, NULL,
-                             WS_CHILD | WS_VISIBLE, 18, 218, 436, 16, st.hwnd, (HMENU)(INT_PTR)ID_PB_PROG, hInst, NULL);
+                             WS_CHILD | WS_VISIBLE, 18, 390, 498, 16, st.hwnd, (HMENU)(INT_PTR)ID_PB_PROG, hInst, NULL);
   st.hOk = CreateWindowA("BUTTON", "Install",
                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-                         268, 242, 92, 28, st.hwnd, (HMENU)(INT_PTR)ID_BTN_INSTALL, hInst, NULL);
+                         328, 414, 92, 28, st.hwnd, (HMENU)(INT_PTR)ID_BTN_INSTALL, hInst, NULL);
   st.hCancel = CreateWindowA("BUTTON", "Cancel",
                              WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-                             366, 242, 88, 28, st.hwnd, (HMENU)(INT_PTR)ID_BTN_CANCEL, hInst, NULL);
+                             426, 414, 90, 28, st.hwnd, (HMENU)(INT_PTR)ID_BTN_CANCEL, hInst, NULL);
 
-  HWND ctrls[] = { hT1, hT2, hT3, st.hDir, st.hBrowse, st.hStart, st.hDesk, st.hLaunch, st.hStatus, st.hOk, st.hCancel };
+  HWND ctrls[] = { hT1, hT2, hTc, hLog, hT3, st.hDir, st.hBrowse, st.hStart, st.hDesk, st.hLaunch, st.hStatus, st.hOk, st.hCancel };
   for (int i = 0; i < (int)(sizeof ctrls / sizeof ctrls[0]); i++)
     SendMessageA(ctrls[i], WM_SETFONT, (WPARAM)hFont, TRUE);
 

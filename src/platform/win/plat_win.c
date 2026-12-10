@@ -52,6 +52,7 @@ void plat_pre_init(const char *appId) {
 
 void plat_post_window(SDL_Window *w) {
   (void)w;
+  SDL_ShowCursor(SDL_DISABLE);
 }
 
 const char *plat_asset_dir(void) { return assetDir; }

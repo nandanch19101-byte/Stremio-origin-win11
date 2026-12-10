@@ -505,6 +505,7 @@ int main(int argc, char **argv) {
     if (getenv("SB_STATS")) { char fs[96]; snprintf(fs, sizeof fs, "%d fps  %d calls  %d quads  %d MB", fps, gfx_draw_calls(), gfx_quads(), img_used_mb()); text_draw(fs, 1870, 1030, 22, 500, WHITE_A(120), 0, 0, ALIGN_RIGHT); }
 #ifdef SB_WIN
     winControlsDraw();
+    app_pointer_draw();
 #endif
     gfx_end();
     Uint32 tC = SDL_GetTicks(); accEnd += tC - tB;

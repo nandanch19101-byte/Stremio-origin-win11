@@ -13,8 +13,42 @@ GCC = shutil.which("gcc") or r"C:\msys64\ucrt64\bin\gcc.exe"
 STUB_C = os.path.join(REPO_ROOT, "win32", "installer_stub.c")
 STUB_EXE = os.path.join(REPO_ROOT, "build", "win", "installer_stub.exe")
 DIST_DIR = os.path.join(REPO_ROOT, "build", "win")
+CHANGELOG_MD = os.path.join(REPO_ROOT, "CHANGELOG.md")
+CHANGELOG_INC = os.path.join(DIST_DIR, "changelog_inc.h")
 
 COMPRESS_ALGORITHM_LZMS = 5
+
+
+def format_changelog_for_win32(md_text: str) -> str:
+    lines = []
+    for raw in md_text.replace("\r\n", "\n").splitlines():
+        line = raw.replace("**", "").replace("`", "")
+        if line.startswith("### "):
+            line = line[4:].upper()
+        elif line.startswith("## "):
+            line = line[3:]
+        elif line.startswith("# "):
+            continue
+        elif line.startswith("- "):
+            line = "* " + line[2:]
+        lines.append(line)
+    return "\r\n".join(lines).strip()
+
+
+def write_changelog_header() -> None:
+    if os.path.exists(CHANGELOG_MD):
+        with open(CHANGELOG_MD, "r", encoding="utf-8") as f:
+            text = format_changelog_for_win32(f.read())
+    else:
+        text = "Stremio Origin for Windows 11 (v1.0.0)"
+    escaped = (
+        text.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\r\n", "\\r\\n")
+        .replace("\n", "\\r\\n")
+    )
+    with open(CHANGELOG_INC, "w", encoding="utf-8") as f:
+        f.write(f'static const char INSTALLER_CHANGELOG_TEXT[] = "{escaped}";\n')
 
 
 def lzms_compress(raw: bytes, hcomp, cab) -> bytes:
@@ -33,6 +67,7 @@ def lzms_compress(raw: bytes, hcomp, cab) -> bytes:
 def build_installer(out_exe: str) -> int:
     os.makedirs(os.path.dirname(STUB_EXE), exist_ok=True)
     os.makedirs(os.path.dirname(out_exe), exist_ok=True)
+    write_changelog_header()
 
     res_obj = os.path.join(REPO_ROOT, "build", "win", "obj", "win32", "app_res.o")
     rc_path = os.path.join(REPO_ROOT, "win32", "app.rc")
@@ -46,6 +81,8 @@ def build_installer(out_exe: str) -> int:
         "-O2",
         "-Wall",
         "-Wextra",
+        "-DHAS_GENERATED_CHANGELOG",
+        f"-I{DIST_DIR}",
         STUB_C,
     ]
     if os.path.exists(res_obj):
@@ -71,11 +108,13 @@ def build_installer(out_exe: str) -> int:
     for dp, dirnames, filenames in os.walk(DIST_DIR, followlinks=True):
         dirnames[:] = sorted(d for d in dirnames if d.lower() not in ("obj", "tp"))
         for fn in sorted(filenames):
-            if fn.lower() in ("objs.rsp", "installer_stub.exe"):
+            if fn.lower() in ("objs.rsp", "installer_stub.exe", "changelog_inc.h"):
                 continue
             full = os.path.join(dp, fn)
             rel = os.path.relpath(full, DIST_DIR).replace("\\", "/")
             entries.append((rel, full))
+    if os.path.exists(CHANGELOG_MD):
+        entries.append(("CHANGELOG.md", CHANGELOG_MD))
 
     print(f"[installer] Packing {len(entries)} files into {out_exe}...")
     with open(STUB_EXE, "rb") as sf:

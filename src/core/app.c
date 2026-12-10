@@ -1003,7 +1003,13 @@ static void ptr_settle(double now) { if (!PTR.hasHv) return; const Hit *h = hit_
    for it: a hand resting on the remote moved the controls about) */
 static double ptrHushAt;
 static void ptr_hush(void) { PTR.on = 0; PTR.hasHv = 0; if (!PTR.tvHid || NOW - ptrHushAt > 1) { ptrHushAt = NOW; PTR.tvHid = 1; plat_pointer_visible(0); } }
-static void ptr_frame(void) { if (player_open()) { if (PTR.on) ptr_hush(); PTR.dirty = 0; return; } if (!PTR.on || !PTR.dirty) return; PTR.dirty = 0; double now = NOW;
+static void ptr_frame(void) {
+#ifdef SB_WIN
+  if (player_open()) { PTR.dirty = 0; return; }
+#else
+  if (player_open()) { if (PTR.on) ptr_hush(); PTR.dirty = 0; return; }
+#endif
+  if (!PTR.on || !PTR.dirty) return; PTR.dirty = 0; double now = NOW;
   if (PTR.down) return; /* pressed: a hand's tremble must not move the press onto the next card */
   ptr_settle(now); const Hit *d = hit_at(PTR.x, PTR.y);
   if (topNav.active && !(d && d->nav)) ptr_nav_back();
@@ -1047,6 +1053,25 @@ void app_pointer_system(int show) { if (!show) { ptr_hide(); return; } if (playe
     else if (PTR.tvHid) { PTR.tvHid = 0; PTR.activeAt = NOW; plat_pointer_visible(1); } /* the hand took the remote: the TV's pointer back (hiding it again here locked it on a TV that sends no movement while it is hidden), the app's own waits for a real movement */
     return; }
   ptr_show(); }
+void app_pointer_draw(void) {
+#ifdef SB_WIN
+  if (!PTR.on) return;
+  int over = 0;
+  if (player_open()) {
+    extern int player_ptr_hover(float x, float y);
+    over = player_ptr_hover(PTR.x, PTR.y);
+  } else {
+    const Hit *d = hit_at(PTR.x, PTR.y);
+    over = d && (d->focus || d->act);
+  }
+  float s = over ? 1.0f : 0.0f;
+  float d = 26.0f + 6.0f * s;
+  gfx_circle(PTR.x, PTR.y + 1.0f, (d + 6.0f) * 0.5f, RGBA(0, 0, 0, 115));
+  gfx_circle(PTR.x, PTR.y, d * 0.5f, RGBA(255, 255, 255, 245));
+  d -= 10.0f;
+  gfx_circle(PTR.x, PTR.y, d * 0.5f, RGBA(26, 28, 33, (int)(255.0f * (0.30f + 0.50f * s))));
+#endif
+}
 void app_key(int k, int down, int repeat) {
   if (k == K_CURSOR_SHOW || k == K_CURSOR_HIDE) { if (down) app_pointer_system(k == K_CURSOR_SHOW); return; } /* a notice from the TV, not a key */
   if (k == K_INFO) { if (down && !repeat) { int on = strcmp(store_get("nerdStats", "false"), "true") != 0; store_set("nerdStats", on ? "true" : "false"); toast(on ? T("Stats for nerds on") : T("Stats for nerds off"), 1500, NULL); fprintf(stderr, "[app] Info: stats for nerds %s\n", on ? "on" : "off"); } return; } /* (the remote's Info key, wherever you are) */

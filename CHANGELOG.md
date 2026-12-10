@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.1
+- **Nuvio Win 11 Mouse Pointer:** Imported the custom circular pointer with hover feedback and disabled the duplicate OS cursor.
+- **Auto-Hide Pointer During Video Playback:** Mouse cursor now hides cleanly when player controls fade out or after 5 seconds of inactivity.
+- **Subtitle Settings Mouse Clicks:** Fixed mouse click selection for Subtitle Size, Colour, Background, Brightness, Font, Arabic Font, and Done in the player.
+- **In-Installer Changelog:** Added a scrollable Release Notes & Changelog view inside `installer.exe` and bundled `CHANGELOG.md`.
+
 ## v1.0.0 — Initial Windows 11 Release
 
 ### Features

@@ -2025,6 +2025,7 @@ static void pos_key(int k) {
   if (P.styK) { if (k == K_LEFT || k == K_RIGHT) style_change(app_mirror_key(k) == K_RIGHT ? 1 : -1); else if (k == K_OK) pos_close(); else if (k == K_UP || k == K_DOWN) nudge_start(&P.nudge, k); return; }
   if (k == K_UP) pos_change(1); else if (k == K_DOWN) pos_change(-1); else if (k == K_OK) pos_close(); else if (k == K_LEFT || k == K_RIGHT) nudge_start(&P.nudge, k); }
 static struct { float y, h, ux, uw, dx, dw, ox, ow; } PZ; /* the card's parts, for the pointer */
+static struct { float x[16], y, w[16], h, dx, dy, dw, dh, lx, ly, lw, lh, rx, ry, rw, rh; int n, lo; } SZ; /* style card rects for pointer */
 static void hub_from_player(void) { close_tray(); P.osd = 0; P.mode = 6; hub_open(1, P.id); } /* the live hub over the channel playing (mode 6) */
 static void act(const char *id) {
   if (!strcmp(id, "pp")) toggle(); else if (!strcmp(id, "beg")) from_start(); else if (!strcmp(id, "asp")) next_aspect(); else if (!strcmp(id, "spd")) next_speed(); else if (!strcmp(id, "nxt")) next_auto(); else if (!strcmp(id, "cc")) cc_toggle();
@@ -3847,7 +3848,25 @@ void player_ptr(int type, float x, float y) {
   if (type == 2) { if (P.barDown && onBar) { ptr_hv(1, x); double d = dur(); if (d > 0) { P.seekT = P.hvP * d; P.seekScrub = 1; commit_seek(); } } P.barDown = 0; return; } /* the bar seeks on release, where the pointer is then */
   int down = type == 1;
   if (P.mode == 7) { pstudio_ptr(x, y, down); return; } /* (the Player studio: its stops and choices) */
-  if (P.mode == 5 && P.styK) return; /* (the style card: the remote's keys) */
+  if (P.mode == 5 && P.styK) {
+    if (down) {
+      if (SZ.dw > 0 && in_box(x, y, SZ.dx, SZ.dy, SZ.dw, SZ.dh)) { pos_close(); return; }
+      if (SZ.n > 0 && y >= SZ.y && y <= SZ.y + SZ.h) {
+        for (int k = 0; k < SZ.n; k++) {
+          if (x >= SZ.x[k] && x <= SZ.x[k] + SZ.w[k]) {
+            int target = SZ.lo + k;
+            style_change(target - style_idx());
+            return;
+          }
+        }
+      }
+      if (P.styK >= 5) {
+        if (SZ.lw > 0 && in_box(x, y, SZ.lx, SZ.ly, SZ.lw, SZ.lh)) { style_change(-1); return; }
+        if (SZ.rw > 0 && in_box(x, y, SZ.rx, SZ.ry, SZ.rw, SZ.rh)) { style_change(1); return; }
+      }
+    }
+    return;
+  }
   if (P.mode == 5) { if (down && PZ.h > 0 && y >= PZ.y && y <= PZ.y + PZ.h) { if (x >= PZ.ux && x <= PZ.ux + PZ.uw) pos_change(y < PZ.y + PZ.h / 2 ? 1 : -1); else if (x >= PZ.ox && x <= PZ.ox + PZ.ow) pos_close(); } return; } /* the position card: its keys and Done */
   if (P.mode == 4) { /* the delay card: its buttons; elsewhere the picture stays as it is */
     if (DG.h > 0 && y >= DG.y && y <= DG.y + DG.h) for (int i = 0; i < 4; i++) if (x >= DG.x[i] && x <= DG.x[i] + DG.w[i]) { if (P.dlyF != i) { P.dlyF = i; mo_to(&P.dlyR, (float)i, .18f, C_OUT, 0); } if (down) dly_act(i); return; }
@@ -3875,6 +3894,22 @@ void player_ptr(int type, float x, float y) {
   if (onBar) { if (P.row != 1) P.row = 1; ptr_hv(1, x); if (down) P.barDown = 1; return; } /* the bar, its times included */
   ptr_hv(0, x);
   if (down) { if (P.seekT >= 0) commit_ok(); else toggle(); show_osd(1); } /* the picture: play / pause */
+}
+int player_ptr_hover(float x, float y) {
+  if (!P.open || P.closing || !P.live) return 0;
+  if (P.mode == 5 && P.styK) {
+    if (SZ.dw > 0 && in_box(x, y, SZ.dx, SZ.dy, SZ.dw, SZ.dh)) return 1;
+    if (SZ.n > 0 && y >= SZ.y && y <= SZ.y + SZ.h) for (int k = 0; k < SZ.n; k++) if (x >= SZ.x[k] && x <= SZ.x[k] + SZ.w[k]) return 1;
+    if (P.styK >= 5 && ((SZ.lw > 0 && in_box(x, y, SZ.lx, SZ.ly, SZ.lw, SZ.lh)) || (SZ.rw > 0 && in_box(x, y, SZ.rx, SZ.ry, SZ.rw, SZ.rh)))) return 1;
+    return 0;
+  }
+  if (P.mode == 5) return PZ.h > 0 && y >= PZ.y && y <= PZ.y + PZ.h && ((x >= PZ.ux && x <= PZ.ux + PZ.uw) || (x >= PZ.ox && x <= PZ.ox + PZ.ow));
+  if (P.mode == 4) { if (DG.h > 0 && y >= DG.y && y <= DG.y + DG.h) for (int i = 0; i < 4; i++) if (x >= DG.x[i] && x <= DG.x[i] + DG.w[i]) return 1; return 0; }
+  if (P.mode == 2) return PG.tray && in_box(x, y, PG.x, PG.y, PG.w, PG.h);
+  float L25 = text_line_height(25), barTop = SB_H - 54 - 94 - 30 - L25;
+  if (y >= barTop && y <= barTop + L25) return 1;
+  if (y >= SB_H - 54 - 94 && y <= SB_H - 54) for (int i = 0; i < P.nbtn; i++) if (x >= P.btns[i].x && x <= P.btns[i].x + P.btns[i].w) return 1;
+  return 0;
 }
 
 /* Stats for nerds: what plays and how, a few short lines (n of them filled) */
@@ -3955,12 +3990,18 @@ static void font_card_draw(float a) {
   { const char *nm = cur ? (ar ? SUBF_AR[cur] : SUBF_LAT[cur]) : T("Default"); float e = (float)((now_() - P.posAt) / 0.22); e = e < 0 ? 0 : e > 1 ? 1 : e; float lift = 6 * (1 - ease_apply(EASE_OUT, e)), vx = x + 28;
     char nb[96]; snprintf(nb, sizeof nb, ar ? "%s  \xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7" : "%s", nm); text_draw(nb, vx + VW / 2, cy - 30 - lift, 32, text_sub_weight(600, ar ? 0 : cur, ar ? cur : 0), WHITE_A(255), 0, VW, ALIGN_CENTER); text_draw(T(ar ? "Arabic subtitle font" : "Subtitle font"), vx + VW / 2, cy + 18, 20, 600, WHITE_A(160), 0.3f, VW, ALIGN_CENTER); }
   float ox = x + 28 + VW + 24; const char *smp = ar ? "\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7" : "Aa"; /* (the Arabic sample: the same word everywhere, مرحبا) */
+  SZ.n = 5; SZ.lo = lo; SZ.y = cy - 58.0f / 2; SZ.h = 58.0f;
   for (int k = 0; k < 5; k++) { int i = lo + k, on = i == cur; float bh = 58, by = cy - bh / 2; int fw = text_sub_weight(600, ar ? 0 : i, ar ? i : 0);
+    SZ.x[k] = ox; SZ.w[k] = CW;
     gfx_rrect_v(ox, by, CW, bh, 14, RGB(46, 48, 60), RGB(14, 14, 20)); text_draw(smp, ox + CW / 2, cy - text_line_height(28) / 2, 28, fw, WHITE_A(240), 0, CW - 12, ALIGN_CENTER);
     if (on) gfx_ring_out(ox, by, CW, bh, 14, 3, ACC2); else gfx_ring(ox, by, CW, bh, 14, 1, WHITE_A(40)); ox += CW + 12; }
   float sep = ox - 12 + 28; gfx_rect(sep, cy - 30, 1.5f, 60, WHITE_A(40));
-  float dx = sep + 2 + 28; lglass_accent(dx, cy - B / 2, dw, B, B / 2, 1); text_draw(dn, dx + dw / 2, cy - text_line_height(26) / 2.0f, 26, 700, ACC_FG, 0, 0, ALIGN_CENTER);
-  { float hy = y + h + 22; key_hint(SB_W / 2 - 60, hy, K_LEFT, NULL, WHITE_A(150), 0); key_hint(SB_W / 2 + 22, hy, K_RIGHT, NULL, WHITE_A(150), 0); }
+  float dx = sep + 2 + 28; SZ.dx = dx; SZ.dy = cy - B / 2; SZ.dw = dw; SZ.dh = B;
+  lglass_accent(dx, cy - B / 2, dw, B, B / 2, 1); text_draw(dn, dx + dw / 2, cy - text_line_height(26) / 2.0f, 26, 700, ACC_FG, 0, 0, ALIGN_CENTER);
+  { float hy = y + h + 22;
+    SZ.lx = SB_W / 2 - 78; SZ.ly = hy - 22; SZ.lw = 44; SZ.lh = 44;
+    SZ.rx = SB_W / 2 + 4;  SZ.ry = hy - 22; SZ.rw = 44; SZ.rh = 44;
+    key_hint(SB_W / 2 - 60, hy, K_LEFT, NULL, WHITE_A(150), 0); key_hint(SB_W / 2 + 22, hy, K_RIGHT, NULL, WHITE_A(150), 0); }
   gfx_offset_pop(); gfx_opacity_pop(); }
 static void style_draw(float a);
 void player_dev_fontcard(int k) { P.styK = k; P.posAt = 0; if (k >= 5) font_card_draw(1); else style_draw(1); } /* (development: SB_FONTCARD=5|6 draws the fonts' card over any screen, 1 the size row) */
@@ -3976,7 +4017,9 @@ static void style_draw(float a) { /* [ value · what it is ]  [ the choices, the
     float e = (float)((now_() - P.posAt) / 0.22); e = e < 0 ? 0 : e > 1 ? 1 : e; float lift = 6 * (1 - ease_apply(EASE_OUT, e)), vx = x + 28;
     text_draw(v, vx + VW / 2, cy - 30 - lift, 36, 800, WHITE_A(255), -0.4f, VW, ALIGN_CENTER); text_draw(T(TT[P.styK]), vx + VW / 2, cy + 18, 20, 600, WHITE_A(160), 0.3f, VW, ALIGN_CENTER); }
   float ox = x + 28 + VW + 24; const SubStyle *st = sub_style();
+  SZ.n = n < 16 ? n : 16; SZ.lo = 0; SZ.y = cy - 29.0f; SZ.h = 58.0f; SZ.lw = SZ.rw = 0;
   for (int i = 0; i < n; i++) { int on = i == cur; float bw = ow[i], bh = P.styK == 2 ? 56 : 58, by = cy - bh / 2;
+    if (i < 16) { SZ.x[i] = ox; SZ.w[i] = bw; }
     if (P.styK == 1) { char v[8]; snprintf(v, sizeof v, "%d%%", SUB_SIZES[i]); if (on) { lglass_accent(ox, by, bw, bh, bh / 2, 1); } else gfx_rrect(ox, by, bw, bh, bh / 2, WHITE_A(22));
       text_draw(v, ox + bw / 2, cy - text_line_height(22) / 2, 22, 700, on ? ACC_FG : WHITE_A(225), 0, 0, ALIGN_CENTER); }
     else if (P.styK == 2) { float r = 22, ccx = ox + bw / 2; if (on) gfx_ring_out(ccx - r - 5, cy - r - 5, 2 * r + 10, 2 * r + 10, r + 5, 3, ACC2); gfx_circle(ccx, cy, r, hexcol(SUB_COLORS[i])); gfx_ring(ccx - r, cy - r, 2 * r, 2 * r, r, 1.5f, BLACK_A(70));
@@ -3992,13 +4035,15 @@ static void style_draw(float a) { /* [ value · what it is ]  [ the choices, the
       if (on) gfx_ring_out(ox, by, bw, bh, 14, 3, ACC2); else gfx_ring(ox, by, bw, bh, 14, 1, WHITE_A(40)); }
     ox += bw + 12; }
   float sep = ox - 12 + 28; gfx_rect(sep, cy - 30, 1.5f, 60, WHITE_A(40));
-  float dx = sep + 2 + 28; lglass_accent(dx, cy - B / 2, dw, B, B / 2, 1); text_draw(dn, dx + dw / 2, cy - text_line_height(26) / 2.0f, 26, 700, ACC_FG, 0, 0, ALIGN_CENTER);
+  float dx = sep + 2 + 28; SZ.dx = dx; SZ.dy = cy - B / 2; SZ.dw = dw; SZ.dh = B;
+  lglass_accent(dx, cy - B / 2, dw, B, B / 2, 1); text_draw(dn, dx + dw / 2, cy - text_line_height(26) / 2.0f, 26, 700, ACC_FG, 0, 0, ALIGN_CENTER);
   { float hy = y + h + 22; key_hint(SB_W / 2 - 60, hy, K_LEFT, NULL, WHITE_A(150), 0); key_hint(SB_W / 2 + 22, hy, K_RIGHT, NULL, WHITE_A(150), 0); } /* (the keys that change it) */
   gfx_offset_pop(); gfx_opacity_pop();
 }
 static void pos_draw(void) {
-  float a = P.posA.v; if (a <= 0.004f) { PZ.h = 0; return; }
+  float a = P.posA.v; if (a <= 0.004f) { PZ.h = 0; SZ.n = 0; return; }
   if (P.styK) { PZ.h = 0; style_draw(a); return; }
+  SZ.n = 0;
   /* [ 12 % · Subtitle position ]  [Up Higher / Down Lower]  |  [ Done ]: the height large, the keys beside it */
   const float h = 120, VW = 250; static TMemo dW, hW1, hW2; const char *dn = T("Done"), *hu = T("Higher"), *hd = T("Lower");
   float dw = tm_width(&dW, dn, 26, 700, 0) + 64, hw = 38 + 10 + fmaxf(tm_width(&hW1, hu, 22, 600, 0), tm_width(&hW2, hd, 22, 600, 0));
