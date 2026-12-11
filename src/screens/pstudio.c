@@ -115,7 +115,8 @@ static void st_layout(SLay *L, int cat) {
   float y = 92 + (L->tl - 1) * 40;
   switch (cat) {
   case C_SUBS: y = si_step(L, y, "Size", "subtitleSize"); y = si_step(L, y, "Position", "subsPosPct");
-    y = si_swatches(L, y, "Colour", "subsColor"); y = si_swatches(L, y, "Outline", "subsOutlineColor");
+    y = si_swatches(L, y, "Colour", "subsColor"); y = si_step(L, y, "Outline", "subsOutlineColor");
+    y = si_step(L, y, "Shadow", "subsShadow");
     y = si_step(L, y, "Background", "subsBgStyle"); y = si_step(L, y, "Brightness", "subsBright");
     if (PS.arabic) y = si_step(L, y, "Arabic font", "subsFontAr"); else y = si_step(L, y, "Font", "subsFont");
     y += si_row(L, IK_SWITCH, y, "Styled subtitles", "subsAssStyle", NULL, 72) + 12; L->it[L->n - 1].ci = nsw++;

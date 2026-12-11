@@ -53,6 +53,7 @@
 #include "core/subsync.h"
 #include "core/prevsrc.h"
 #include "ui/subfonts.h"
+#include "core/submarks.h"
 #include "ui/asssubs.h"
 #include "screens/pstudio.h"
 
@@ -664,7 +665,7 @@ static void ass_sync(void) {
   int n = -1, k = -1, styled = !P.assPlain && strcmp(store_get("subsAssStyle", "styled"), "plain"); mkv_keep_raw(strcmp(store_get("subsAssStyle", "styled"), "plain") != 0); /* (Plain: the events' plain text only, as before; Styled: kept whole, a switch never re-reads) */
   if (!strncmp(P.curSub, "emb:", 4) && SL.mkv && !SL.tv && mkv && styled) { n = atoi(P.curSub + 4); for (int i = 0; i < P.nEmb; i++) if (P.emb[i].idx == n) k = i; }
   int ext = styled && !strncmp(P.curSub, "ext:", 4) && extAss && extAssTok == SL.tok && P.ncues;
-  int want = ext || (k >= 0 && embKind[k] == 2);
+  int want = ext || (k >= 0 && embKind[k] == 2 && !sub_lang_arabic(P.emb[k].lang));
   static int openN = -1; static const void *openMkv; static unsigned openTok; assReal = want;
   if (!want) { if (asssubs_on() && !demoAssOurs) { asssubs_close(); openN = -1; } return; } /* (the Player studio's styled sample is its own to close) */
   if (demoAssOurs) { demoAssOurs = 0; openN = -1; } /* (the film's own styled lines take over from the studio's sample) */
@@ -2477,7 +2478,7 @@ int player_cast_state(double *pos, double *du, char *title, int cap) {
   *pos = video_time(); *du = dur();
   return vs == VID_ENDED ? 4 : vs == VID_ERROR ? 5 : paused() ? 3 : vs == VID_LOADING || vs == VID_BUFFERING ? 1 : 2;
 }
-static void finish_close(void) { if (hub_on() && hub_player_mode()) hub_close(); /* (one from Home stays: it is the page) */ { extern void detail_refresh_watched(void); detail_refresh_watched(); } /* the title page under it: its ticks as they are now */ sync_stop(0); gfx_target_free(&handSnap); mo_set(&handA, 0); if (!keepVideo) video_unload(); keepVideo = 0; /* (back into its preview: it plays on there) */ asssubs_close(); relay_drop(); if (mkv) { prevspike_stop(); sp_close(); mkv_close(mkv); mkv = NULL; } p2p_player_closed(); p2pTok++; metaTok++; P.open = 0; P.closing = 0; if (P.meta) cJSON_Delete(P.meta); P.meta = NULL; subs_free(P.cues, P.ncues); free(P.ext); free(P.adx); srcs_free(); cols_clear(); memset(&P, 0, sizeof P); sub_reset(); free(extAss); extAss = NULL; app_refresh_boards(); }
+static void finish_close(void) { if (hub_on() && hub_player_mode()) hub_close(); /* (one from Home stays: it is the page) */ { extern void detail_refresh_watched(void); detail_refresh_watched(); } /* the title page under it: its ticks as they are now */ sync_stop(0); gfx_target_free(&handSnap); mo_set(&handA, 0); if (!keepVideo && !P.exitFade) video_unload(); keepVideo = 0; /* (back into its preview: it plays on there) */ asssubs_close(); relay_drop(); if (mkv) { prevspike_stop(); sp_close(); mkv_close(mkv); mkv = NULL; } p2p_player_closed(); p2pTok++; metaTok++; app_player_input_reset(); P.open = 0; P.closing = 0; if (P.meta) cJSON_Delete(P.meta); P.meta = NULL; subs_free(P.cues, P.ncues); free(P.ext); free(P.adx); srcs_free(); cols_clear(); memset(&P, 0, sizeof P); sub_reset(); free(extAss); extAss = NULL; app_refresh_boards(); }
 static int closeNext, closeSim, closeArt; static double closeAt, closeT0; /* closeArt: closed on the loading screen (its line and words fade as the logo flies back) */
 /* what plays, for a crash report's context (core/crashrep.c reads the last such line): its kind, container, picture and
    sound, and torrent / HLS / direct / the phone's file; never a title or an address */
@@ -2758,13 +2759,13 @@ void player_tick(float dt) {
   if (P.tray.kind < 0 && !P.tray.openA.on && P.tray.openA.v <= 0.001f) { P.tray.kind = 0; cols_clear(); srcs_free(); } /* put away: its lists go too */
   mo_tick(&SR.y, dt); mo_tick(&SR.plY, dt); mo_tick(&SR.plH, dt); mo_tick(&SR.plA, dt); tm_tick(dt); tray_swap_step(); src_tick(dt);
   if (!P.prompt.k && P.prA.v <= 0.001f) P.shown.k = 0;
-  close_step(); if (P.closing) return;
+  if (P.closing) { close_step(); return; }
   if (P.resolving) { const char *st = p2p_status(); if (strcmp(st, status)) set_status(st); return; } /* the art: nothing for a few seconds, then why it is slow ("Finding peers…", "Getting the file list…") */
   VidState vs = video_state();
   /* Trakt: what plays, every frame (it decides when to tell; trailers and live broadcasts never) */
   if (!P.isTrailer && !live_bcast() && !wrong_file()) { int ep = episodic(); ScrobbleItem si = { P.type, P.id, P.name, P.year, ep ? P.season : -1, ep ? P.episode : -1 };
     scrobble_player(&si, vs == VID_PLAYING && video_live() ? 1 : paused() ? 2 : 0, video_time(), dur()); }
-  if (P.started && mkv && !P.isTrailer && !P.isP2p && !sp_active()) { static double spAt; if (now_() - spAt > 0.1) { spAt = now_(); double t0 = video_time(), b0 = video_buffered_end(); char sk[300]; snprintf(sk, sizeof sk, "%s|%s|%.0f|%.0f", P.id, P.vid, P.size, dur()); sp_player_tick(prev_src_pick(), sk, 0, live_bcast() || !strcmp(P.type, "tv") || !strcmp(P.type, "channel"), t0, dur(), b0 > t0 ? b0 - t0 : -1, (vs == VID_BUFFERING || vs == VID_LOADING) && !P.pw.on, paused() || P.pw.on); } } /* (seek previews not started yet: asked ten times a second, so they start the moment the index is in) */
+  if (P.started && mkv && !P.isTrailer && !P.isP2p && !sp_active()) { static double spAt; if (now_() - spAt > 0.1) { spAt = now_(); double t0 = video_time(), b0 = video_buffered_end(); char sk[300]; snprintf(sk, sizeof sk, "%s|%s|%.0f|%.0f", P.id, P.vid, P.size, dur()); sp_player_tick(prev_src_pick(), sk, 0, live_bcast() || !strcmp(P.type, "tv") || !strcmp(P.type, "channel"), t0, dur(), b0 > 0 && b0 >= t0 ? b0 - t0 : -1, (vs == VID_BUFFERING || vs == VID_LOADING) && !P.pw.on, paused() || P.pw.on); } } /* (seek previews not started yet: asked ten times a second, so they start the moment the index is in) */
   { static double last = -9; static int was; double d = dur(); double f = P.seekT >= 0 ? P.seekT : P.hvOn && d > 0 ? P.hvP * d : -1; int on = f >= 0; /* the remote's scrub, or the pointer over the bar: its pictures first (told as it moves) */
     if (on != was || (on && fabs(f - last) > 0.4)) { sp_focus(f, 0); last = f; was = on; } }
   if (P.started && now_() - P.posTick >= 1.0) { P.posTick = now_(); double t = video_time(), b = video_buffered_end(); if (t > 0) P.lastPos = t;
@@ -2943,11 +2944,12 @@ static void draw_art(void) {
   gfx_opacity_pop();
 }
 /* the subtitle style, read once while the settings stay as they are */
-typedef struct { unsigned ser; int px; uint32_t col, ol; float bo; } SubStyle;
+typedef struct { unsigned ser; int px; uint32_t col, ol; float bo; int sh, olOn; } SubStyle;
 static const SubStyle *sub_style(void) {
   static SubStyle st; if (st.ser == store_serial() && st.ser) return &st;
-  st.ser = store_serial(); st.px = (int)(38 * SUB_SIZES[size_idx()] / 100.0f + 0.5f); st.col = hexcol(store_get("subsColor", "#ffffff")); st.ol = hexcol(store_get("subsOutlineColor", "#000000")); st.bo = (float)atof(SUB_BGS[bg_idx()]);
+  st.ser = store_serial(); st.px = (int)(38 * SUB_SIZES[size_idx()] / 100.0f + 0.5f); st.col = hexcol(store_get("subsColor", "#ffffff")); st.ol = hexcol(store_get("subsOutlineColor", "#000000")); st.olOn = strcmp(store_get("subsOutlineColor", "#000000"), "none") != 0; if (!st.olOn) st.ol = 0xff000000u; st.bo = (float)atof(SUB_BGS[bg_idx()]);
   { float k = atoi(SUB_BRIGHT[bright_idx()]) / 100.0f; st.col = col_dim(st.col, k); st.ol = col_dim(st.ol, k); asssubs_brightness(k); } /* (the brightness: plain, embedded and styled lines alike) */
+  { const char *v = store_get("subsShadow", "medium"); st.sh = !strcmp(v, "off") ? 0 : !strcmp(v, "light") ? 1 : !strcmp(v, "strong") ? 3 : 2; }
   return &st;
 }
 /* the cue list's index, made once per list: whether it runs in start order, and the latest end so far at each cue */
@@ -2972,9 +2974,12 @@ static void draw_mkv_line(const MkvLine *l, float bx, float by, int px, uint32_t
     gfx_rrect(x0 - 16, y - 2, mw + 32, n * lh + 4, 8, BLACK_A((int)(bo * 255))); } /* one box around the cue's lines, as an addon's (one per line overlapped by 4 px: a darker band between them) */
   for (int i = 0; i < n; i++) {
     text_flags_on(0); /* (the outline: words only, a flag once over the fill: #114) */
-    for (int d = 0; d < 8; d++) { static const float ox[8] = { -2, 2, 0, 0, -1, 1, -1, 1 }, oy[8] = { 0, 0, -2, 2, -1, 1, 1, -1 }; text_draw(lp[i], bx + ox[d], y + oy[d] + (lh - text_line_height(px)) / 2, px, subw(), ol, 0, 0, align); }
+    int sh = sub_style()->sh; float sy = y + (lh - text_line_height(px)) / 2;
+    if (sh > 0) { static const float D[4] = { 0, 2.0f, 3.5f, 5.0f }; static const int A[4] = { 0, 110, 150, 190 }; float dd = D[sh] * px / 38.0f; int aa = (int)(A[sh] * (col >> 24) / 255);
+      for (int k = 2; k >= 0; k--) { float o = dd + k * 0.8f; text_draw(lp[i], bx + o, sy + o, px, subw(), BLACK_A(k ? aa / (2 + k) : aa), 0, 0, align); } }
+    if (sub_style()->olOn) for (int d = 0; d < 8; d++) { static const float ox[8] = { -2, 2, 0, 0, -1, 1, -1, 1 }, oy[8] = { 0, 0, -2, 2, -1, 1, 1, -1 }; text_draw(lp[i], bx + ox[d], sy + oy[d], px, subw(), ol, 0, 0, align); }
     text_flags_on(1);
-    text_draw(lp[i], bx, y + (lh - text_line_height(px)) / 2, px, subw(), col, 0, 0, align); y += lh; }
+    text_draw(lp[i], bx, sy, px, subw(), col, 0, 0, align); y += lh; }
 }
 static int subDrew; /* draw_subs put a line on screen this frame */
 /* a cue's lines, centred, their top at y: one box round them (the Background), each line's outline, then the line (the
@@ -2984,9 +2989,12 @@ static void sub_lines_draw(char **lp, int lines, float mw, float y, int px, uint
   if (bo > 0) gfx_rrect(SB_W / 2 - mw / 2 - 16, y - 2, mw + 32, lines * lh + 4, 8, BLACK_A((int)(bo * 255))); /* one box around the lines, as the page's span */
   for (int i = 0; i < lines; i++) {
     text_flags_on(0); /* (the outline: words only, a flag once over the fill: #114) */
-    for (int d = 0; d < 8; d++) { static const float ox[8] = { -2, 2, 0, 0, -1, 1, -1, 1 }, oy[8] = { 0, 0, -2, 2, -1, 1, 1, -1 }; text_draw(lp[i], SB_W / 2 + ox[d], y + oy[d] + (lh - text_line_height(px)) / 2, px, subw(), ol, 0, 0, ALIGN_CENTER); }
+    int sh = sub_style()->sh; float sy = y + (lh - text_line_height(px)) / 2;
+    if (sh > 0) { static const float D[4] = { 0, 2.0f, 3.5f, 5.0f }; static const int A[4] = { 0, 110, 150, 190 }; float dd = D[sh] * px / 38.0f; int aa = (int)(A[sh] * (col >> 24) / 255);
+      for (int k = 2; k >= 0; k--) { float o = dd + k * 0.8f; text_draw(lp[i], SB_W / 2 + o, sy + o, px, subw(), BLACK_A(k ? aa / (2 + k) : aa), 0, 0, ALIGN_CENTER); } }
+    if (sub_style()->olOn) for (int d = 0; d < 8; d++) { static const float ox[8] = { -2, 2, 0, 0, -1, 1, -1, 1 }, oy[8] = { 0, 0, -2, 2, -1, 1, 1, -1 }; text_draw(lp[i], SB_W / 2 + ox[d], sy + oy[d], px, subw(), ol, 0, 0, ALIGN_CENTER); }
     text_flags_on(1);
-    text_draw(lp[i], SB_W / 2, y + (lh - text_line_height(px)) / 2, px, subw(), col, 0, 0, ALIGN_CENTER); y += lh; }
+    text_draw(lp[i], SB_W / 2, sy, px, subw(), col, 0, 0, ALIGN_CENTER); y += lh; }
 }
 /* the picture track drawn here: its decoder open while it is the one on (core/picsubs.c), the playhead handed to it each
    frame (a jump is a seek), given up after three bad packets in a row (said, and the usual choice instead) */

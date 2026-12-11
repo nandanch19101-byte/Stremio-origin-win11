@@ -468,6 +468,7 @@ static void enter(const void *pp) { mkPopJ = -1; mkPopAt = -10; for (int j = 0; 
   else { D.moreWait = !D.p.it.description[0]; D.moreUntil = app_now() + 0.7; /* the card's words come in with the page (one motion); without them the synopsis waits for the details (0.7 s at most) */
     make_btns(); if (!D.bgKeep[0] && (D.p.it.background[0] || D.p.it.poster[0])) { char u[512], a[512]; bg_set(sb_bg_mid(&D.p.it, u, sizeof u), 0, sb_poster_of(&D.p.it, a, sizeof a)); } paint(); }
   sb_meta(D.p.it.type, ID(), on_meta, (void *)(uintptr_t)D.gen);
+  sb_src_know(D.p.it.type, ID());
 }
 static void leave(void) { homePlay = 0; streams_close(1); faces_cancel(); spoil_forget(); }
 static void ep_label(const char *vid, char *out, size_t cap) {

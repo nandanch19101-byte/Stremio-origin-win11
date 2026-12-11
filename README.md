@@ -48,6 +48,7 @@ See [HANDOFF_WIN11.md](HANDOFF_WIN11.md) for full technical details, plugin DLL 
 ## Credits
 
 - **Original Stremio Origin Project & Developer:** [`stremio-origin`](https://github.com/stremio-origin) ([`stremio-origin/webos`](https://github.com/stremio-origin/webos), [`androidtv`](https://github.com/stremio-origin/androidtv), [`tizen`](https://github.com/stremio-origin/tizen), [`android-phone`](https://github.com/stremio-origin/android-phone), [`ios`](https://github.com/stremio-origin/ios)) by [`simussu`](https://ko-fi.com/simussu).
+- **Community Fork Features (`webos2`):** [`slvjtr1/webos2`](https://github.com/slvjtr1/webos2) by `slvjtr1` (Clean / Super Clean source filtering, "I use debrid" best-stream mode, subtitle mark & Arabic diacritics cleaning, subtitle drop shadow & outline-off options, faster best-stream start, buffering/seek fixes, and post-playback input reset).
 - **Stremio:** [`Stremio`](https://github.com/Stremio) and the Stremio addon ecosystem ([stremio.com](https://www.stremio.com/)).
 - **Torrents:** [`NuvioMedia/nuvio-engine`](https://github.com/NuvioMedia/nuvio-engine) (GPL-3.0) and `libtorrent`.
 - **Media & Rendering:** `libmpv`, `FFmpeg`, `ANGLE`, `SDL2`, `FreeType`, `HarfBuzz`, `FriBidi`, `libass`, `libcurl`, `libwebp`.

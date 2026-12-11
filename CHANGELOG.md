@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.2
+- **Clean Sources & Super Clean Filtering** *(from [`slvjtr1/webos2`](https://github.com/slvjtr1/webos2))*: Configurable in **Settings → Playback → Clean sources** (`Off`, `Clean`, `Super clean` [default]):
+  - **Junk & Non-Video Removal:** Drops executables, scripts, archives, shortcuts, and tiny/sample files that are not real playable video files.
+  - **Episode & Season Matching:** Checks stream titles, filenames, and URLs against the requested season and episode (including absolute episode numbering such as `S01E45` for anime/long-running series) so wrong-episode packs are filtered out.
+  - **Title & Year Verification (`Super clean`):** Compares stream names against the title's name, aliases, and release year(s) (and related TMDB titles when a key is set) to leave out sequels, spin-offs, remakes, and unrelated titles sharing similar words.
+  - **Cinema Recording (`CAM`) Filtering (`Super clean`):** Hides CAM/TS recordings whenever an addon already provides at least 2 real copies.
+  - **Known-Wrong Memory & One-Click Override:** Remembers sources previously detected as another video, while adding a **"N source(s) left out by Clean sources. Show them"** row at the bottom of the streams list to reveal everything anytime.
+- **"I Use Debrid" Mode** *(from [`slvjtr1/webos2`](https://github.com/slvjtr1/webos2))*: Allows remuxes and high-bitrate direct files to be picked freely when auto-selecting the best stream, plus faster 4 s / 7 s best-stream startup.
+- **Subtitle Enhancements** *(from [`slvjtr1/webos2`](https://github.com/slvjtr1/webos2))*: Added **Clean subtitle marks** (`(...)` & quotes removal), **Remove Arabic diacritics** (`tashkeel`) & embedded Arabic cue normalization, **Outline Off**, and **Drop Shadow** (`Off` / `Light` / `Medium` / `Strong`) in Player Studio.
+- **Playback Buffering & Input Fixes** *(from [`slvjtr1/webos2`](https://github.com/slvjtr1/webos2))*: Improved seek-preview buffering/paused-focus guards and clean input state reset (`app_player_input_reset`) after closing playback.
+- **Credits:** Thanks to [`slvjtr1`](https://github.com/slvjtr1/webos2) for the `webos2` fork improvements ported in this release.
+
 ## v1.0.1
 - **Nuvio Win 11 Mouse Pointer:** Imported the custom circular pointer with hover feedback and disabled the duplicate OS cursor.
 - **Auto-Hide Pointer During Video Playback:** Mouse cursor now hides cleanly when player controls fade out or after 5 seconds of inactivity.

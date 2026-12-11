@@ -1100,6 +1100,12 @@ static int keyHeld; /* the key being handled is a repeat of a held one */
 int app_key_held(void) { return keyHeld; }
 static int okDown; /* OK is down (a key or the pointer's button) */
 int app_ok_down(void) { return okDown; }
+void app_player_input_reset(void) {
+  PTR.down = PTR.eatUp = PTR.eatOk = PTR.okPtr = PTR.hasHv = 0;
+  PTR.clickAt = PTR.okKeyAt = 0;
+  okDown = 0;
+  memset(&okHold, 0, sizeof okHold);
+}
 float app_hold_k(double at) { float x = (float)((NOW - at) * 1000 - 220) / (HOLD_MS - 220); return x < 0 ? 0 : x > 1 ? 1 : x; }
 /* the last 30 inputs (keys, pointer clicks, how much was typed: never the text), with the screen and the focused
    item's id: in Share logs and in a freeze's report, for a focus or a keyboard bug */
@@ -1113,8 +1119,9 @@ static void key_core(int k, int down, int repeat) {
   if (down && !repeat && k != K_CHAR) app_breadcrumb(crumbClick && k == K_OK ? "a click" : key_word(k)); /* (typed characters: counted where they are typed, never kept) */
   if (down) keyHeld = repeat != 0;
   if (k == K_OK) okDown = down;
-  if (player_open() && streams_over_player()) { if (down && !(k == K_OK && repeat)) streams_over_key(k); return; } /* a channel's streams over the picture: the sheet has the keys */
-  if (player_open()) { if (!(k == K_OK && repeat && down)) player_key(k, down); return; }
+  if (player_closing() && (k == K_BACK || k == K_OK)) return;
+  if (player_open() && !player_closing() && streams_over_player()) { if (down && !(k == K_OK && repeat)) streams_over_key(k); return; } /* a channel's streams over the picture: the sheet has the keys */
+  if (player_open() && !player_closing()) { if (!(k == K_OK && repeat && down)) player_key(k, down); return; }
   if (!down) { if (k == K_OK) ok_up(); return; }
   /* the pointer appearing or hiding is the TV's own doing (it hides by itself, and shows when the remote is
      picked up): not input that stops the background trailer */
@@ -1187,6 +1194,7 @@ void app_tick(float dt) {
   { static int gone; if (sb_session_gone_take()) gone = 1; /* the account's session ended elsewhere: the sign-in, with a word (never over a film: once it closes) */
     if (gone && !player_open() && SCR != SCR_LOGIN) { gone = 0; app_overlay_close(); toast(T("Your Stremio sign-in ended on another device. Sign in again"), 4500, NULL); app_go(SCR_LOGIN, NULL, 1); } }
   DT = dt; NOW = SDL_GetTicks() / 1000.0; FRAME++; away_tick();
+  { extern volatile int sub_marks_on, sub_tashkeel_on; sub_marks_on = strcmp(store_get("subsCleanMarks", "true"), "false") != 0; sub_tashkeel_on = sub_marks_on && !strcmp(store_get("subsArabicTashkeel", "false"), "true"); }
   ptr_idle();
   ptr_frame();
   { static int swelled; if (app_hold_progress() > 0 && !swelled) { swelled = 1; sound_play(SND_HOLD); } else if (!okHold.down) swelled = 0; } /* holding OK: a low swell as the line starts round */
