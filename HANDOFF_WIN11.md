@@ -6,9 +6,10 @@ This document summarizes everything done to port `stremio-origin/webos` (C / SDL
 
 ## 1. Directories & Upstream Reference
 
-- **Active Windows Port Workspace**: `<repo-root>` (`stremio-origin-win11`)
-- **Upstream Reference**: `stremio-origin/webos`
-- **Reference Windows 11 Port** (same `win32/` + MSYS2 UCRT64 + ANGLE + `libmpv` pattern): `nuvio-native-legacy` (`win32/`)
+- **Active Windows Port Workspace**: `<repo-root>` (`stremio-origin-win11`, current version `v1.0.2`)
+- **Upstream Reference**: `stremio-origin/webos` (`v1.2.1`, commit `e1e99aa`)
+- **Ported Community Features**: `slvjtr1/webos2` (Clean/Super Clean sources, `I use debrid`, `submarks` + Arabic diacritics/cue normalization, drop shadow, outline off, buffering & input reset fixes)
+- **Reference Windows 11 Port** (same `win32/` + MSYS2 UCRT64 + ANGLE + `libmpv` pattern + circular pointer): `nuvio-native-win11` (`ponteiro.c`)
 - **Base Upstream**: `stremio-origin/webos` (chosen because it already separates OS/video behind `src/platform/plat.h` and `src/core/video.h`, and has a desktop `mac` target).
 
 ---
@@ -26,15 +27,15 @@ This document summarizes everything done to port `stremio-origin/webos` (C / SDL
 cd <repo-root>
 python win32\build.py
 ```
-- Outputs `build\win\stremioorigin.exe` and stages **142 runtime DLLs**, `curl-ca-bundle.crt`, and `assets/` junction into `build\win\`.
+- Outputs `build\win\stremioorigin.exe` (118 translation units) and stages **142 runtime DLLs**, `curl-ca-bundle.crt`, and `assets/` junction into `build\win\`.
 - Static third-party archives (`freetype`, `harfbuzz`, `fribidi`, `cjson`, `qrcodegen`, `webp` with SSE2, `libass`) are cached in `build\win\tp\libtp.a` and `build\win\tp\libass.a`. Delete `build\win\tp\` to force a third-party rebuild.
 
-### Build Standalone Installer (`build\installer.exe`)
+### Build Standalone Installer (`release\installer.exe`)
 ```powershell
 cd <repo-root>
-python win32\make_installer.py build\installer.exe
+python win32\make_installer.py release\installer.exe
 ```
-- Compiles `win32\installer_stub.c` (with `win32\app.rc` / `stremio.ico`) and LZMS-packs `build\win\` (excluding `obj/` and `tp/`) into `build\installer.exe` (~79.7 MB, 2,456 files).
+- Generates `build\win\changelog_inc.h` from `CHANGELOG.md`, compiles `win32\installer_stub.c` (with `win32\app.rc` / `stremio.ico`), and LZMS-packs `build\win\` (excluding `obj/`, `tp/`, `changelog_inc.h`) plus `CHANGELOG.md` into `release\installer.exe` (~79.8 MB, 2,457 files).
 
 ### Build Optional Native Plugin DLLs
 1. **Seek Previews (`build\win\libsbprev.dll`)**:
@@ -66,18 +67,22 @@ python win32\make_installer.py build\installer.exe
 - `win32\compat_inc\` — Header shims for `dlfcn.h`, `ifaddrs.h`, `poll.h` (`WSAPoll`), `sys/socket.h`, `sys/statvfs.h`, `sys/resource.h`, `arpa/inet.h`, `netinet/in.h`, `netinet/tcp.h`, `net/if.h`.
 - `win32\stremio.ico` & `win32\app.rc` — 256×256 icon converted from `assets\icon.png`.
 - `win32\dovi_stub.c` — Stub for `sbdovi_to81` so `libsbprev.dll` links without Rust `libdovi`.
-- `win32\installer_stub.c` & `win32\make_installer.py` — Standalone LZMS GUI installer/uninstaller.
-- `src\platform\win\plat_win.c` — Window sizing (borderless `SDL_WINDOW_FULLSCREEN_DESKTOP` unless `SB_WINDOW=WxH`), `SDL_HINT_OPENGL_ES_DRIVER="1"` for ANGLE, `%LOCALAPPDATA%\StremioOrigin` data dir, key mapping, and `plat_pointer_visible()` no-op (keeps Windows cursor visible).
+- `win32\installer_stub.c` & `win32\make_installer.py` — Standalone LZMS GUI installer/uninstaller with scrollable **Release Notes & Changelog** box fed from `CHANGELOG.md`.
+- `src\platform\win\plat_win.c` — Window sizing (borderless `SDL_WINDOW_FULLSCREEN_DESKTOP` unless `SB_WINDOW=WxH`), `SDL_HINT_OPENGL_ES_DRIVER="1"` for ANGLE, `%LOCALAPPDATA%\StremioOrigin` data dir, key mapping, and `SDL_ShowCursor(SDL_DISABLE)` in `plat_post_window()` so only the custom circular pointer renders.
+- `src\core\srcfilter.c` & `src\core\srcfilter.h` — Clean/Super Clean source filtering (`slvjtr1/webos2`): harmful file rejection (`.exe`, scripts, archives, shortcuts), season/episode & absolute episode matching, title/year/TMDB verification, CAM filtering.
+- `src\core\submarks.c` & `src\core\submarks.h` — Subtitle mark cleaning (`(...)`, quotation marks), Arabic diacritics (`tashkeel`) removal, and embedded Arabic cue normalization.
 - `src\platform\win\mem_win.c` — `GlobalMemoryStatusEx` + `GetProcessMemoryInfo`.
 - `src\platform\win\video_win.c` — Internal `libmpv` player (`vo=libmpv`, `hwdec=d3d11va,d3d11va-copy,auto-safe`, `mpv_render_context` FBO rendering, `video_win_underlay()`, `video_win_hole()`, `video_win_real()`, track selection, speed, seek, crop).
 
 ### Modified Upstream Files
-- `src\main.c` — `SB_WIN` guards for signals/profiler, `video_win_underlay()`, `Ctrl+V`/`Shift+Insert` clipboard paste, `F11` fullscreen toggle, and `winControlsEvent()`/`winControlsDraw()` (yellow minimize + red close dots in top-right that auto-hide during active playback after 2.5s idle).
+- `src\main.c` — `SB_WIN` guards for signals/profiler, `video_win_underlay()`, `Ctrl+V`/`Shift+Insert` clipboard paste, `F11` fullscreen toggle, `winControlsEvent()`/`winControlsDraw()` (yellow minimize + red close dots in top-right that auto-hide during active playback after 2.5s idle), and `app_pointer_draw()` before `gfx_end()`.
 - `src\ui\gl.h` — `#elif defined(SB_WIN)` includes `<GLES2/gl2.h>` (ANGLE) with `precision mediump float;`.
 - `src\ui\gfx.c` — `gfx_invalidate_state()` unbinds `libmpv`'s VAO (`glBindVertexArray(0)`), rebinds `vbos[vboCur]`, resets `GL_TEXTURE0`, `GL_BLEND`, `glBlendFuncSeparate`, and `glViewport`; `gfx_hole()` calls `video_win_hole()`.
 - `src\ui\text.c` — Replaces `<sys/mman.h>` `mmap` with `malloc`/`read` and points fallback fonts to `%WINDIR%\Fonts`.
-- `src\core\app.c` — Routes `app_pointer_move`/`app_pointer_button` during `player_open()` to `player_ptr()` on `SB_WIN`.
-- `src\screens\player.c` — `player_ptr()` hit-tests the expanded focused pill (`P.focX.v .. P.focX.v + P.focW.v`) before checking `P.btns[i].x .. P.btns[i].x + P.btns[i].w`.
+- `src\core\app.c` & `src\core\app.h` — Routes `app_pointer_move`/`app_pointer_button` during `player_open()` to `player_ptr()` on `SB_WIN`; draws Nuvio-style circular pointer (`app_pointer_draw()`); skips `ptr_hush()` in `ptr_frame()` on `SB_WIN` so pointer auto-hides cleanly on `hide_osd()` / 5s idle; adds `app_player_input_reset()` and updates `sub_marks_on`/`sub_tashkeel_on` in `app_tick()`.
+- `src\screens\player.c` — `player_ptr()` hit-tests the expanded focused pill (`P.focX.v .. P.focX.v + P.focW.v`), `SZ` rects for `P.mode == 5 && P.styK` subtitle style cards (Size, Colour, Background, Brightness, Font, Arabic Font, Done), and `player_ptr_hover()`; adds `sub_style()->olOn`/`sh` (Outline Off + Drop Shadow), Arabic `ass_sync` exclusion, `b0 >= t0` seek-preview guard, and `app_player_input_reset()` on close.
+- `src\core\best.c`, `src\core\best.h`, `src\core\stremio.c`, `src\core\stremio.h`, `src\screens\streams.c`, `src\screens\detail.c` — Clean/Super Clean source filtering (`sb_clean_level()`, `streams_clean()`, `"Show them"` `R_HIDDEN` row), `best_debrid()`, and 4.1s/7.1s faster best-stream selection.
+- `src\core\mkvsubs.c`, `src\core\subs.c`, `src\core\seekprev.c`, `src\screens\settings.c`, `src\screens\pstudio.c` — `submarks` + Arabic cue normalization, `subsShadow` / `subsOutlineColor: "none"` / `cleanSources` / `debrid` / `subsCleanMarks` / `subsArabicTashkeel` settings, and `seekprev.c` buffering/paused-focus guards.
 - `src\screens\search.c` — `enter()` calls `kbd_start()` automatically on `SB_WIN` when `S.zone == 0`.
 - `src\screens\livepeek.c` — Calls `video_win_real()` on `SB_WIN`.
 - `src\screens\cwmenu.c` — Renamed `static void close(void)` to `cw_close(void)` (clashed with `<io.h>` `close(int)`).
@@ -103,6 +108,9 @@ python win32\make_installer.py build\installer.exe
 6. **Cast 4-digit pairing code never appeared on screen**: UDP discovery (`8766`) worked, so the device appeared on the phone, but `cast.c`'s non-blocking TCP `recv()` (`8765`) checked `errno` instead of `WSAGetLastError() == WSAEWOULDBLOCK`, dropping the socket before receiving `{"t":"pair","code":""}`. Fixed with `sock_wouldblock()` and `closesocket()`.
 7. **P2P torrents failed with `disk cache policy error: touch disk cache entry: Permission denied`**: MinGW `libstdc++`'s `std::filesystem::last_write_time()` fails with `ERROR_ACCESS_DENIED` on directories. Fixed in `build\engine\src\src\cache\disk_cache_manager.cpp` (guarded throw under `#ifndef _WIN32`) and rebuilt `libsbengine.dll`.
 8. **GCC 16 `MinSizeRel` C++20 link error in `libsbengine.dll`**: `nuvio_engine.a` emitted an undefined reference to `std::__cxx11::basic_string<...>::C4EOS4_`, resolved via `-Wl,--defsym=_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEC4EOS4_=_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEC1EOS4_`.
+9. **Mouse cursor stayed visible during video playback**: `plat_pointer_visible()` was a no-op so the Windows cursor never hid. Fixed by disabling the OS cursor (`SDL_ShowCursor(SDL_DISABLE)`), drawing Nuvio Win 11's circular pointer (`app_pointer_draw()`), and updating `ptr_frame()` under `#ifdef SB_WIN` so it hides cleanly when `hide_osd()` calls `app_pointer_rest()` or after 5s idle.
+10. **Subtitle style cards (`P.mode == 5 && P.styK`) ignored mouse clicks**: `player_ptr()` had an early `return;` for `P.styK`. Fixed by recording `SZ` rects in `style_draw()` and `font_card_draw()` and handling clicks on options, font arrows, and **Done**.
+11. **Stuck key/click state after exiting playback**: Fixed by calling `app_player_input_reset()` in `finish_close()` / `close_player()` and ignoring `K_OK`/`K_BACK` while `player_closing()` (`slvjtr1/webos2`).
 
 ---
 
