@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.3
+- **Fixed Horizontal Lines & Purple/Pink Video Corruption (`video_win.c`):** Changed `libmpv` `hwdec` priority from `"d3d11va,d3d11va-copy,auto-safe"` to `"d3d11va-copy,dxva2-copy,auto-copy"` to avoid broken zero-copy D3D11-to-ANGLE texture sharing on affected Intel/AMD GPU drivers and 10-bit streams.
+- **Dependency Note:** DirectX 11 and all 142 runtime DLLs are already built into Windows 10/11 or bundled in the installer; only up-to-date GPU drivers (and `d3dcompiler_47.dll` via DirectX End-User Runtime on stripped Windows builds) may be needed externally.
+
 ## v1.0.2
 - **Clean Sources & Super Clean Filtering** *(from [`slvjtr1/webos2`](https://github.com/slvjtr1/webos2))*: Configurable in **Settings → Playback → Clean sources** (`Off`, `Clean`, `Super clean` [default]):
   - **Junk & Non-Video Removal:** Drops executables, scripts, archives, shortcuts, and tiny/sample files that are not real playable video files.

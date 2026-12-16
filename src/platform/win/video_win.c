@@ -127,7 +127,7 @@ int video_init(const char *appId) {
   g_mpv = mpv_create();
   if (!g_mpv) return 0;
   mpv_set_option_string(g_mpv, "vo", "libmpv");
-  mpv_set_option_string(g_mpv, "hwdec", "d3d11va,d3d11va-copy,auto-safe");
+  mpv_set_option_string(g_mpv, "hwdec", "d3d11va-copy,dxva2-copy,auto-copy");
   mpv_set_option_string(g_mpv, "hwdec-codecs", "all");
   mpv_set_option_string(g_mpv, "keep-open", "yes");
   mpv_set_option_string(g_mpv, "idle", "yes");
