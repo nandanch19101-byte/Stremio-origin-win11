@@ -302,6 +302,10 @@ int main(int argc, char **argv) {
   { struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = on_crash; sa.sa_flags = SA_SIGINFO; sigaction(SIGSEGV, &sa, NULL); sigaction(SIGBUS, &sa, NULL); sigaction(SIGILL, &sa, NULL); sigaction(SIGABRT, &sa, NULL); sigaction(SIGFPE, &sa, NULL); }
 #endif /* development: a stuck run stops itself (under a debugger: with a backtrace) */
   plat_pre_init(APP_ID);
+#ifdef SB_WIN
+  { const char *ap = getenv("SB_ANGLE_PLATFORM"); if (!ap || !*ap) ap = getenv("NUVIO_ANGLE_PLATFORM");
+    if (ap && *ap) _putenv_s("ANGLE_DEFAULT_PLATFORM", ap); }
+#endif
 #ifdef SB_MAC
   if (!getenv("SB_SHOW")) SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1"); /* the preview takes no Dock icon and no focus */
 #endif
@@ -309,6 +313,10 @@ int main(int argc, char **argv) {
 #ifdef SB_MAC
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+#elif defined(SB_WIN)
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 #else
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
@@ -335,6 +343,16 @@ int main(int argc, char **argv) {
   crashrep_stage("window"); /* (where a start that never comes up stopped: the next start reports it) */
   SDL_Window *win = SDL_CreateWindow("Stremio Origin", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags);
   SDL_GLContext ctx = win ? SDL_GL_CreateContext(win) : NULL;
+#ifdef SB_WIN
+  if (!ctx) {
+    fprintf(stderr, "[start] GLES 3.0 context failed (%s): falling back to GLES 2.0\n", SDL_GetError());
+    if (win) SDL_DestroyWindow(win);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    win = SDL_CreateWindow("Stremio Origin", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags);
+    ctx = win ? SDL_GL_CreateContext(win) : NULL;
+  }
+#endif
   /* a TV that refuses the surface asked for gets plainer ones (8-bit colour with alpha, then 16-bit), as apps known to
      start on the oldest sets do; a TV that takes the first never comes here */
   for (int i = 0; !ctx && i < 2; i++) {
@@ -349,6 +367,12 @@ int main(int argc, char **argv) {
   if (!ctx) { fprintf(stderr, "context: %s\n", SDL_GetError()); return 1; }
 #ifdef SB_MAC
   SDL_GL_SetSwapInterval(0); /* the Mac swap blocks for ever on an occluded window with vsync; the loop paces itself */
+#elif defined(SB_WIN)
+  fprintf(stderr, "[gpu] GL_VENDOR=%s | GL_RENDERER=%s | GL_VERSION=%s\n",
+          glGetString(GL_VENDOR), glGetString(GL_RENDERER), glGetString(GL_VERSION));
+  vsyncOn = getenv("SB_VSYNC") ? atoi(getenv("SB_VSYNC")) : 1;
+  SDL_GL_SetSwapInterval(vsyncOn);
+  pace_init();
 #else
   vsyncOn = getenv("SB_VSYNC") ? atoi(getenv("SB_VSYNC")) : 0;
   SDL_GL_SetSwapInterval(vsyncOn); /* measured on the TV: with vsync the driver blocks a whole extra frame at the first GL call; the loop paces itself instead */
@@ -518,7 +542,7 @@ int main(int argc, char **argv) {
          fifth of the frames were never shown and all motion ran at four fifths of its speed). Measured once, at the first
          quiet moment (nothing pressed for 3 s, after the start): 60 frames with the driver waiting for the screen, their
          median; then the loop paces itself again, at that rate */
-#ifndef SB_MAC
+#if !defined(SB_MAC) && !defined(SB_WIN)
       extern int app_pace_again_asked(void); static int hzState = -1, hzTries; static Uint64 hzLast; static float hzIv[60]; static int hzN; static Uint32 hzNext;
       if (hzState < 0) hzState = !vsyncOn && !getenv("SB_HZ") && !getenv("SB_PACE") ? (plat_display_hz() > 0 ? 4 : 0) : 3;
       /* a platform that knows the rate it composes at (Android TV: the display mode, the video's own while one plays

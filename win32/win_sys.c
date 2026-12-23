@@ -14,6 +14,12 @@
 #include "compat_inc/sys/statvfs.h"
 #include "compat_inc/ifaddrs.h"
 
+#ifdef _WIN32
+/* Force discrete GPU (NVIDIA Optimus / AMD PowerXpress) on hybrid-GPU laptops */
+__declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+#endif
+
 __attribute__((constructor)) static void sb_win_wsa_init(void) {
   WSADATA wsa;
   WSAStartup(MAKEWORD(2, 2), &wsa);

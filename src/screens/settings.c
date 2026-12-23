@@ -82,6 +82,9 @@ static const Opt COLORS[] = { { "#ffffff", "White" }, { "#ffe600", "Yellow" }, {
 static const Opt OUTL[] = { { "#000000", "Black" }, { "#ffffff", "White" }, { "none", "Off" } };
 static const Opt SHADOWO[] = { { "off", "Off" }, { "light", "Light" }, { "medium", "Medium" }, { "strong", "Strong" } };
 static const Opt CLEANO[] = { { "false", "Off" }, { "true", "Clean" }, { "super", "Super clean" } };
+#ifdef SB_WIN
+static const Opt HWD_OPTS[] = { { "copy", "Auto (Copy)" }, { "cuda", "CUDA Copy" }, { "sw", "Software (CPU)" } };
+#endif
 static const Opt SPOILO[] = { { "off", "Off" }, { "blur", "Blur pictures" }, { "hide", "Blur pictures and text" } };
 static const Opt BGS[] = { { "0", "None" }, { "1", "Solid" }, { ".6", "Transparent" } };
 static const Opt ASSO[] = { { "styled", "Styled" }, { "plain", "Plain" } };
@@ -254,6 +257,9 @@ static void play_layout(void) {
   playS[n++] = playBase[4]; if (best_on()) playS[n++] = playBase[16]; if (best_on() && !home_rows_only()) playS[n++] = playBase[15]; /* (I use debrid & Play from Home: under the best stream) */ playS[n++] = playBase[17]; playS[n++] = playBase[1]; /* (picture size, the next episode card and skip intro: in the Player studio, its row above) */ { const TvCaps *tc = best_caps(); if (tc && tc->dv) playS[n++] = playBase[7]; }
   playS[n++] = playBase[13]; /* torrents: how they connect, where they download, then their USB cache, last */
   ts_row(); playS[n++] = playBase[14];
+#ifdef SB_WIN
+  playS[n++] = playBase[18]; /* Hardware decoding */
+#endif
   iUsb = n; playS[n++] = playBase[5]; /* the USB cache, last */
   set_count(playS, n);
   if (home_edit_available() && !lookList) { /* two rows: the studio on Home (at its far end: Press [yellow] on Home), and every setting as a list (screen readers, an empty Home, a remote without colour keys) */
@@ -300,6 +306,9 @@ static void build(void) {
   set_s(&playBase[16], "debrid", "I use debrid", "Remuxes and high-bitrate direct files picked freely", OO, 2, "false"); playBase[16].sub = 1;
   set_s(&playBase[15], "playFromHome", "Play from Home", "OK on a poster starts it at once; hold OK for its page", OO, 2, "false"); playBase[15].sub = 1;
   set_s(&playBase[17], "cleanSources", "Clean sources", "Leaves out wrong episodes, wrong titles, and junk", CLEANO, 3, "super");
+#ifdef SB_WIN
+  set_s(&playBase[18], "winHwdec", "Hardware decoding", "Auto (Copy) avoids D3D11/ANGLE glitches; use Software if video still corrupts", HWD_OPTS, 3, "copy");
+#endif
   set_s(&playBase[7], "dv7Convert", "Dolby Vision for Blu-ray copies", "Their picture is converted on this TV so it shows in Dolby Vision, not HDR10", OO, 2, "true");
   set_s(&playBase[6], "bgTrailerVol", "Volume", "The sound comes up softly to this level", SVOL, 10, look_def("bgTrailerVol")); playBase[6].sub = 1; /* (shown right under the trailers while they are on: play_layout; drawn as theirs, set in) */
   usb_row();
@@ -404,6 +413,9 @@ int settings_apply_pref(const char *k, const char *v) {
   if (!strcmp(k, "uiLang")) { store_set("uiLang", v); i18n_init(plat_asset_dir(), v); text_set_rtl(i18n_rtl()); text_gc(); board_invalidate(); /* the whole app in the phone's language, at once */
     if (SCR == SCR_SET) { int c = S.cat, i = S.idx, z = S.zone; enter(NULL); S.cat = c; S.idx = i; S.zone = z == 2 ? 1 : z; show_cat(c, 0); S.enterAt = app_now() - 10; } return 1; }
   store_set(k, v); S.dirty = 1;
+#ifdef SB_WIN
+  if (!strcmp(k, "winHwdec")) { extern void video_win_apply_hwdec(void); video_win_apply_hwdec(); }
+#endif
   if (!strcmp(k, "bingeWatch")) store_set("enableNextVideo", v);
   if (!strcmp(k, "p2pTcpOnly")) p2p_connections_changed();
   if (!strcmp(k, "bgTrailer") || !strcmp(k, "seekPreviews") || !strcmp(k, "uiSound")) play_layout();
@@ -429,6 +441,9 @@ static void set_val(Setting *o, const char *v, int dir) {
   if (!strcmp(o->k, "uiLang")) { if (strcmp(v, store_get("uiLang", "auto"))) { store_set("uiLang", v); i18n_init(plat_asset_dir(), v); text_set_rtl(i18n_rtl()); text_gc(); board_invalidate();
       int c = S.cat, i = S.idx, z = S.zone; enter(NULL); S.cat = c; S.idx = i; S.zone = z == 2 ? 1 : z; show_cat(c, 0); S.enterAt = app_now() - 10; } return; } /* the same place, in the new language */
   store_set(o->k, v); S.dirty = 1;
+#ifdef SB_WIN
+  if (!strcmp(o->k, "winHwdec")) { extern void video_win_apply_hwdec(void); video_win_apply_hwdec(); }
+#endif
   if (!strcmp(o->k, "defaultAudioTrack")) store_set("enableDefaultAudioTrack", strcmp(v, "orig") ? "true" : "false"); /* (a language: picked by itself; Original: the film's own. Kept for the phone's remote and older builds) */
   if (!strcmp(o->k, "playFromHome")) board_invalidate(); /* (Home's buttons come and go with it) */
   if (!strcmp(o->k, "bgTrailer") || !strcmp(o->k, "seekPreviews") || !strcmp(o->k, "uiSound")) play_layout(); /* its volume row comes and goes with it, right under it */

@@ -212,7 +212,11 @@ void gfx_invalidate_state(void) {
   if (pBindVao) pBindVao(0);
   glBindFramebuffer(GL_FRAMEBUFFER, curFbo);
   glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, 0);
   glBindBuffer(GL_ARRAY_BUFFER, vbos[vboCur]);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+  glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
   glDisable(GL_SCISSOR_TEST);
   glDisable(GL_DEPTH_TEST);
   glDisable(GL_CULL_FACE);

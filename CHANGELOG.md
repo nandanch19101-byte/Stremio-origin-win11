@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.4
+- **Hybrid-GPU Adapter Fix (`win32/win_sys.c`):** Exported `NvOptimusEnablement` and `AmdPowerXpressRequestHighPerformance` so hybrid-GPU laptops (e.g. Ryzen + RTX 3060) bind ANGLE and `libmpv` to the discrete GPU instead of bouncing frames across adapters.
+- **ANGLE OpenGL ES 3.0 Upgrade (`src/main.c`):** Requests an ANGLE **OpenGL ES 3.0** context first (with automatic fallback to ES 2.0), logs `GL_VENDOR` / `GL_RENDERER` / `GL_VERSION`, and supports `SB_ANGLE_PLATFORM` / `NUVIO_ANGLE_PLATFORM` (`d3d11`, `d3d9`, `gl`, `vulkan`) overrides.
+- **Hardened `libmpv` & FBO/GL State (`src/platform/win/video_win.c`, `src/ui/gfx.c`):**
+  - Restricted `hwdec-codecs` to `h264,hevc,vp9,av1`, disabled `opengl-pbo` and `vd-lavc-dr`, preserved high-precision internal FBOs with `target-prim=bt.709`, `target-trc=srgb`, `tone-mapping=auto`, `GL_RGBA8` FBO texture on ES 3.0, `video-sync=audio`, `interpolation=no`, `scale`/`cscale`/`dscale=bilinear`, `demuxer-readahead-secs=20`.
+  - Reset `GL_PIXEL_UNPACK_BUFFER` / `GL_UNPACK_ROW_LENGTH` / `GL_UNPACK_SKIP_*` (ES 3.0), `GL_UNPACK_ALIGNMENT=4`, `glColorMask`, `GL_ELEMENT_ARRAY_BUFFER`, and `glBindTexture(GL_TEXTURE_2D, 0)`, plus FBO completeness & `mpv_render_context_render()` error logging and codec/hwdec diagnostics on file load.
+  - Added **Settings → Playback → Hardware decoding** (`Auto (Copy)`, `CUDA Copy`, `Software (CPU)`) plus `SB_HWDEC` / `NUVIO_HWDEC` env var support.
+- **Constant VSync Pacing (`src/main.c`):** Keeps `SDL_GL_SetSwapInterval(1)` constant on Windows (override via `SB_VSYNC=0`) without mid-run toggling.
+
 ## v1.0.3
 - **Fixed Horizontal Lines & Purple/Pink Video Corruption (`video_win.c`):** Changed `libmpv` `hwdec` priority from `"d3d11va,d3d11va-copy,auto-safe"` to `"d3d11va-copy,dxva2-copy,auto-copy"` to avoid broken zero-copy D3D11-to-ANGLE texture sharing on affected Intel/AMD GPU drivers and 10-bit streams.
 - **Dependency Note:** DirectX 11 and all 142 runtime DLLs are already built into Windows 10/11 or bundled in the installer; only up-to-date GPU drivers (and `d3dcompiler_47.dll` via DirectX End-User Runtime on stripped Windows builds) may be needed externally.

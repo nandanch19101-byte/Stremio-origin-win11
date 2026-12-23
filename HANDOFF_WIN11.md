@@ -6,7 +6,7 @@ This document summarizes everything done to port `stremio-origin/webos` (C / SDL
 
 ## 1. Directories & Upstream Reference
 
-- **Active Windows Port Workspace**: `<repo-root>` (`stremio-origin-win11`, current version `v1.0.3`)
+- **Active Windows Port Workspace**: `<repo-root>` (`stremio-origin-win11`, current version `v1.0.4`)
 - **Upstream Reference**: `stremio-origin/webos` (`v1.2.1`, commit `e1e99aa`)
 - **Ported Community Features**: `slvjtr1/webos2` (Clean/Super Clean sources, `I use debrid`, `submarks` + Arabic diacritics/cue normalization, drop shadow, outline off, buffering & input reset fixes)
 - **Reference Windows 11 Port** (same `win32/` + MSYS2 UCRT64 + ANGLE + `libmpv` pattern + circular pointer): `nuvio-native-win11` (`ponteiro.c`)
@@ -63,7 +63,7 @@ python win32\make_installer.py release\installer.exe
 ### New Files Added
 - `win32\build.py` — Parallel UCRT64 build, `sbkeys.h`/`sbxk.h` generation, `windres` icon embedding, `objdump` DLL staging.
 - `win32\win_compat.h` — Force-included (`-include win32/win_compat.h`) POSIX macros (`localtime_r`, `gmtime_r`, `timegm`, `rand_r`, `strcasestr`, `memmem`, `setenv`/`unsetenv`, `mkdir`, `rename`, `realpath`, `fsync`, `SHUT_WR`). **Do not `#define usleep` or `#define sleep`** (clashes with MinGW `<unistd.h>`), and **keep `<io.h>` + `<direct.h>` included before `#define mkdir`**.
-- `win32\win_sys.c` — `WSAStartup` constructor, `dlopen`/`dlsym` (`LoadLibraryA`/`GetProcAddress`, auto-mapping `.so`/`.dylib` to `.dll`), `statvfs` (`GetDiskFreeSpaceExA`), `getifaddrs`/`freeifaddrs` (`GetAdaptersAddresses`), `sb_win_rename`/`fsync`/`mkdir`/`realpath`.
+- `win32\win_sys.c` — `WSAStartup` constructor, `NvOptimusEnablement`/`AmdPowerXpressRequestHighPerformance` hybrid-GPU exports, `dlopen`/`dlsym` (`LoadLibraryA`/`GetProcAddress`, auto-mapping `.so`/`.dylib` to `.dll`), `statvfs` (`GetDiskFreeSpaceExA`), `getifaddrs`/`freeifaddrs` (`GetAdaptersAddresses`), `sb_win_rename`/`fsync`/`mkdir`/`realpath`.
 - `win32\compat_inc\` — Header shims for `dlfcn.h`, `ifaddrs.h`, `poll.h` (`WSAPoll`), `sys/socket.h`, `sys/statvfs.h`, `sys/resource.h`, `arpa/inet.h`, `netinet/in.h`, `netinet/tcp.h`, `net/if.h`.
 - `win32\stremio.ico` & `win32\app.rc` — 256×256 icon converted from `assets\icon.png`.
 - `win32\dovi_stub.c` — Stub for `sbdovi_to81` so `libsbprev.dll` links without Rust `libdovi`.
@@ -72,7 +72,7 @@ python win32\make_installer.py release\installer.exe
 - `src\core\srcfilter.c` & `src\core\srcfilter.h` — Clean/Super Clean source filtering (`slvjtr1/webos2`): harmful file rejection (`.exe`, scripts, archives, shortcuts), season/episode & absolute episode matching, title/year/TMDB verification, CAM filtering.
 - `src\core\submarks.c` & `src\core\submarks.h` — Subtitle mark cleaning (`(...)`, quotation marks), Arabic diacritics (`tashkeel`) removal, and embedded Arabic cue normalization.
 - `src\platform\win\mem_win.c` — `GlobalMemoryStatusEx` + `GetProcessMemoryInfo`.
-- `src\platform\win\video_win.c` — Internal `libmpv` player (`vo=libmpv`, `hwdec=d3d11va-copy,dxva2-copy,auto-copy`, `mpv_render_context` FBO rendering, `video_win_underlay()`, `video_win_hole()`, `video_win_real()`, track selection, speed, seek, crop).
+- `src\platform\win\video_win.c` — Internal `libmpv` player (`vo=libmpv`, `hwdec=d3d11va-copy,dxva2-copy,auto-copy` with `winHwdec` setting / `SB_HWDEC`, `hwdec-codecs=h264,hevc,vp9,av1`, `opengl-pbo=no`, `vd-lavc-dr=no`, `target-prim=bt.709`, `target-trc=srgb`, `tone-mapping=auto`, `GL_RGBA8` FBO on ES 3.0, `video-sync=audio`, `scale/cscale/dscale=bilinear`, `demuxer-readahead-secs=20`, ES3 `GL_PIXEL_UNPACK_BUFFER`/`GL_UNPACK_ROW_LENGTH` resets, FBO completeness & `mpv_render_context_render()` error checks, codec/hwdec load logging).
 
 ### Modified Upstream Files
 - `src\main.c` — `SB_WIN` guards for signals/profiler, `video_win_underlay()`, `Ctrl+V`/`Shift+Insert` clipboard paste, `F11` fullscreen toggle, `winControlsEvent()`/`winControlsDraw()` (yellow minimize + red close dots in top-right that auto-hide during active playback after 2.5s idle), and `app_pointer_draw()` before `gfx_end()`.
@@ -111,7 +111,7 @@ python win32\make_installer.py release\installer.exe
 9. **Mouse cursor stayed visible during video playback**: `plat_pointer_visible()` was a no-op so the Windows cursor never hid. Fixed by disabling the OS cursor (`SDL_ShowCursor(SDL_DISABLE)`), drawing Nuvio Win 11's circular pointer (`app_pointer_draw()`), and updating `ptr_frame()` under `#ifdef SB_WIN` so it hides cleanly when `hide_osd()` calls `app_pointer_rest()` or after 5s idle.
 10. **Subtitle style cards (`P.mode == 5 && P.styK`) ignored mouse clicks**: `player_ptr()` had an early `return;` for `P.styK`. Fixed by recording `SZ` rects in `style_draw()` and `font_card_draw()` and handling clicks on options, font arrows, and **Done**.
 11. **Stuck key/click state after exiting playback**: Fixed by calling `app_player_input_reset()` in `finish_close()` / `close_player()` and ignoring `K_OK`/`K_BACK` while `player_closing()` (`slvjtr1/webos2`).
-12. **Horizontal scanlines / magenta-purple video corruption on some GPUs**: `hwdec=d3d11va` zero-copy D3D11-to-ANGLE texture sharing corrupted chroma/stride on certain Intel/AMD drivers and 10-bit streams while the ANGLE UI remained crisp. Fixed by switching `video_win.c` to `hwdec=d3d11va-copy,dxva2-copy,auto-copy`. All 142 runtime DLLs are bundled; externally users only need up-to-date GPU drivers (and `d3dcompiler_47.dll` via DirectX End-User Runtime on stripped Windows builds).
+12. **Horizontal scanlines / magenta-purple video corruption on some GPUs (including hybrid-GPU laptops)**: `hwdec=d3d11va` zero-copy D3D11-to-ANGLE texture sharing and GLES 2.0 `GL_LUMINANCE`/`GL_LUMINANCE_ALPHA` texture uploads corrupted chroma/stride on certain Intel/AMD/NVIDIA drivers and 10-bit streams while the ANGLE UI remained crisp. Fixed by exporting `NvOptimusEnablement`/`AmdPowerXpressRequestHighPerformance` in `win_sys.c`, upgrading ANGLE to **OpenGL ES 3.0** (with ES 2.0 fallback) in `main.c`, keeping constant VSync (`SwapInterval=1`) on `SB_WIN`, hardening `video_win.c` (`d3d11va-copy,dxva2-copy,auto-copy`, `opengl-pbo=no`, `vd-lavc-dr=no`, `target-prim=bt.709`, `target-trc=srgb`, `tone-mapping=auto`, `GL_RGBA8` on ES 3.0 without forcing `fbo-format=rgba8`, ES3 unpack resets), completing `gfx_invalidate_state()`, and adding **Settings → Playback → Hardware decoding** (`Auto (Copy)` / `CUDA Copy` / `Software (CPU)`).
 
 ---
 
