@@ -4,6 +4,7 @@
    logo or name, the words, every source's score in a ring; right: the score with its spread, the comments' tabs and
    the comments (Up / Down through them, OK opens a long one whole or shows a spoiler). */
 #include "screens/revpanel.h"
+#include "screens/streams.h"
 #include "screens/detail.h"
 #include "screens/sheet.h"
 #include "core/app.h"
@@ -50,7 +51,7 @@
 #define RING_ROW (22 + RING_D + 6 + 32 + 24) /* the scores under the synopsis: the gap, a ring each, its score, its name */
 #define LOGO_W 400.0f
 #define LOGO_H 120.0f
-enum { O_PLAY, O_STREAMS, O_WATCHED, O_TRAILER, O_LIB };
+enum { O_PLAY, O_STREAMS, O_DL, O_WATCHED, O_TRAILER, O_LIB };
 typedef struct { int kind; QT x; Tween la; int f; double fAt; } Opt;
 static struct {
   int open, closing, page; Item it, it_ep; /* it_ep: as given (an episode keeps its video id) */ /* page: risen from the foot of the title page (Down), not grown out of a button */ int season, episode, stackSeason, sel; /* sel: 0 the show, 1 the season (the switch) */
@@ -97,6 +98,7 @@ static void opt_label(int kind, char *out, size_t cap, const char **icon) {
   switch (kind) {
     case O_PLAY: { cJSON *lb = lib_get(R.it.id); int rs = R.it.cw || js_num(js_obj(lb, "state"), "timeOffset", 0) > 60000; *icon = "play"; snprintf(out, cap, "%s", T(rs ? "Resume" : "Play")); break; }
     case O_STREAMS: *icon = "play"; snprintf(out, cap, "%s", T("Streams")); break;
+    case O_DL: *icon = "download"; snprintf(out, cap, "%s", T("Download")); break;
     case O_WATCHED: { int w = ep_watched(); *icon = w ? "eyeOff" : "eye"; snprintf(out, cap, "%s", T(w ? "Mark as unwatched" : "Mark as watched")); break; }
     case O_TRAILER: *icon = "trailer"; snprintf(out, cap, "%s", T("Trailer")); break;
     default: { int on = lib_has(R.it.id); *icon = on ? "check" : "plus"; snprintf(out, cap, "%s", T(on ? "In Library" : "Library")); }
@@ -104,7 +106,7 @@ static void opt_label(int kind, char *out, size_t cap, const char **icon) {
 }
 static void make_opts(void) {
   int kinds[MAXOPT], n = 0, onPage = SCR == SCR_DETAIL && !strcmp(detail_id(), R.it.id);
-  if (is_ep()) kinds[n++] = O_STREAMS; else if (!onPage) kinds[n++] = O_PLAY; else if (strcmp(R.it.type, "series")) kinds[n++] = O_STREAMS;
+  if (is_ep()) { kinds[n++] = O_STREAMS; kinds[n++] = O_DL; } else if (!onPage) kinds[n++] = O_PLAY; else if (strcmp(R.it.type, "series")) kinds[n++] = O_STREAMS;
   kinds[n++] = O_LIB; /* (Library among the first, as in the card menu) */
   if (is_ep() || strcmp(R.it.type, "series") || !R.season) kinds[n++] = O_WATCHED;
   if (trailer_available(meta(), R.it.id)) kinds[n++] = O_TRAILER;
@@ -123,6 +125,7 @@ static void act(int kind) {
   switch (kind) {
     case O_PLAY: close_panel(); app_open_item(&it); break;
     case O_STREAMS: close_panel(); if (SCR == SCR_DETAIL) detail_open_streams(is_ep() ? it.videoId : it.id); else app_open_item(&it); break;
+    case O_DL: close_panel(); { const char *v = is_ep() ? it.videoId : it.id; streams_show_download(it.type, it.id, v, it.name, it.epName); } break;
     case O_WATCHED: toggle_watched(); break;
     case O_TRAILER: close_panel(); detail_trailer(it.type, it.id, it.name); break;
     case O_LIB: sound_play(SND_TOGGLE); lib_toggle(&it); app_refresh_boards(); if (SCR == SCR_DETAIL) detail_paint_lib(); break;

@@ -13,6 +13,7 @@
 #include "core/i18n.h"
 #include "core/json.h"
 #include "core/best.h"
+#include "core/downloads.h"
 #include "core/tmdb.h"
 #include "core/trailer.h"
 #include "ui/shared.h"
@@ -36,7 +37,7 @@
 #include "core/coll.h"
 
 #define EP_W 617.0f   /* episode card 589 + gap */
-#define MAXBTN 9 /* (Play, Trailer, Collection, Similar, Library, Reviews, the eye, the mark) */
+#define MAXBTN 10 /* (Play, Trailer, Collection, Similar, Library, Download, Reviews, the eye, the mark) */
 #define MAXSEASON 64
 #define MAXPPL 7 /* the first of the cast (TMDB's, in billing order): seven faces, clear of the poster */
 #define PP_VIS 10
@@ -168,7 +169,7 @@ static void play_best(void) {
 }
 
 /* ---- buttons: Play (best stream on), Trailer, Similar, Library, Reviews, the watched eye ---- */
-enum { B_PLAY, B_TRAILER, B_SIMILAR, B_LIB, B_EYE, B_REVIEWS, B_COLL, B_MARK, B_KINDS };
+enum { B_PLAY, B_TRAILER, B_SIMILAR, B_LIB, B_DL, B_EYE, B_REVIEWS, B_COLL, B_MARK, B_KINDS };
 static void btn_label_now(int kind, char *out, size_t cap, const char **icon) {
   switch (kind) {
     case B_PLAY: { cJSON *lb = lib_get(ID()); int rs = js_num(js_obj(lb, "state"), "timeOffset", 0) > 60000; *icon = "play"; snprintf(out, cap, "%s", T(rs ? "Resume" : "Play")); break; }
@@ -178,6 +179,7 @@ static void btn_label_now(int kind, char *out, size_t cap, const char **icon) {
     case B_REVIEWS: *icon = "reviews"; snprintf(out, cap, "%s", T("Reviews")); break;
     case B_COLL: { char nb[16]; snprintf(nb, sizeof nb, "%d", D.collN); *icon = "collection"; snprintf(out, cap, "%s · %s", D.collName[0] ? D.collName : T("Collection"), nb); break; } /* its name and how many films */
     case B_LIB: { int on = lib_has(ID()); *icon = on ? "check" : "plus"; snprintf(out, cap, "%s", T(on ? "In Library" : "Library")); break; }
+    case B_DL: { int has = dl_done_any(ID()); *icon = has ? "check" : "download"; snprintf(out, cap, "%s", T(has ? "Downloaded" : "Download")); break; }
     default: { int w = watched_now(); *icon = w ? "eyeOff" : "eye"; snprintf(out, cap, "%s", T(w ? "Mark as unwatched" : "Mark as watched")); }
   }
 }
@@ -207,7 +209,7 @@ static void make_btns(void) {
   kinds[n++] = B_PLAY; /* always: the best stream on, it plays it (held: all of them); off, it opens the list */
   if (trailer_available(D.meta, ID())) kinds[n++] = B_TRAILER;
   if (D.collKey[0] && D.collN >= 2) kinds[n++] = B_COLL; /* (in a collection: before Similar) */
-  kinds[n++] = B_SIMILAR; kinds[n++] = B_LIB; if (imdb_of(im, sizeof im)[0] && is_series()) kinds[n++] = B_REVIEWS; /* (a film: Down reaches its reviews; a series' Down is its episodes) */
+  kinds[n++] = B_SIMILAR; kinds[n++] = B_LIB; if (!is_series()) kinds[n++] = B_DL; if (imdb_of(im, sizeof im)[0] && is_series()) kinds[n++] = B_REVIEWS; /* (movies have Download -> pick source; series download per episode via long-click) */
   if (SB_TASTE_MARKS && imdb_of(im, sizeof im)[0]) kinds[n++] = B_MARK; else kinds[n++] = B_EYE; /* (Watched is the mark pill's first part; alone only where there are no marks) */
   int same = n == D.nbtn; for (int i = 0; same && i < n; i++) same = D.btn[i].kind == kinds[i];
   if (!same) { /* the buttons change (a trailer or the reviews became known): laid out again in place */
@@ -235,6 +237,13 @@ static void btn_act(int kind) {
   else if (kind == B_SIMILAR) { DetailParams p; memset(&p, 0, sizeof p); p.it = meta_item(); app_go(SCR_SIM, &p, 0); }
   else if (kind == B_COLL) { DetailParams p; memset(&p, 0, sizeof p); snprintf(p.it.type, sizeof p.it.type, "collection"); snprintf(p.it.id, sizeof p.it.id, "coll:%s", D.collKey); snprintf(p.it.name, sizeof p.it.name, "%s", D.collName); snprintf(p.it.videoId, sizeof p.it.videoId, "%s", ID()); app_go(SCR_SIM, &p, 0); } /* (videoId: the film it was opened from) */
   else if (kind == B_LIB) { Item it = meta_item(); int was = lib_has(it.id); sound_play(SND_TOGGLE); cwmenu_fx_lib(!was, &it); lib_toggle(&it); app_refresh_boards(); } /* the chip, as from a card's menu */
+  else if (kind == B_DL) {
+    char vid[SB_VID];
+    if (play_target(vid, sizeof vid)) {
+      if (revpanel_page_k() > 0) revpanel_page_close();
+      streams_show_download(D.p.it.type, ID(), vid, mname(), "");
+    }
+  }
   else if (kind == B_EYE) eye_toggle();
   else if (kind == B_REVIEWS) show_reviews();
   else if (kind == B_MARK) mk_set(D.mkSel); /* the mark under the focus (Not for me: the title leaves every row; here it stays) */

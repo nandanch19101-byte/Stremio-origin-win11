@@ -1,5 +1,6 @@
 #include "core/taste.h"
 #include "screens/player.h"
+#include "core/downloads.h"
 #include "core/traktwatch.h"
 #include "screens/board.h"
 #include "core/scrobble.h"
@@ -1317,6 +1318,7 @@ static void build_btns(void) {
   P.nL = i;
   if (!P.isTrailer && episodic() && P.videos && cJSON_GetArraySize(P.videos)) B("eps", "p_eps", T("Episodes"), 0);
   if (!P.isTrailer && !live_title()) B("src", "p_src", T("Sources"), 0); /* (a channel: the working stream is found for it) */
+  if (!P.isTrailer && !live_title()) B("dl", "download", T("Download"), 0);
   if (P.isTrailer) { if (trSubsN) B("cc", "p_subs", T("Subtitles"), 0); } /* a trailer's captions: one press on, one off */
   else if (!live_title()) B("subs", "p_subs", T("Subtitles"), 0); /* (a live channel: none to choose) */
   if (!P.isTrailer) B("aud", "p_aud", T("Audio"), 0);
@@ -2028,8 +2030,31 @@ static void pos_key(int k) {
 static struct { float y, h, ux, uw, dx, dw, ox, ow; } PZ; /* the card's parts, for the pointer */
 static struct { float x[16], y, w[16], h, dx, dy, dw, dh, lx, ly, lw, lh, rx, ry, rw, rh; int n, lo; } SZ; /* style card rects for pointer */
 static void hub_from_player(void) { close_tray(); P.osd = 0; P.mode = 6; hub_open(1, P.id); } /* the live hub over the channel playing (mode 6) */
+static void dl_current_stream(void) {
+  if (!P.url[0]) { toast("No stream URL to download", 2200, NULL); return; }
+  Item it; memset(&it, 0, sizeof it);
+  snprintf(it.id, sizeof it.id, "%s", P.id);
+  snprintf(it.type, sizeof it.type, "%s", P.type);
+  snprintf(it.name, sizeof it.name, "%s", P.name);
+  snprintf(it.poster, sizeof it.poster, "%s", P.poster);
+  snprintf(it.background, sizeof it.background, "%s", P.bg);
+  snprintf(it.videoId, sizeof it.videoId, "%s", P.vid);
+  Stream st; memset(&st, 0, sizeof st);
+  snprintf(st.url, sizeof st.url, "%s", P.url);
+  snprintf(st.name, sizeof st.name, "%s", P.sname);
+  snprintf(st.addon, sizeof st.addon, "%s", P.saddon);
+  if (!strncmp(st.url, "p2p://", 6) || !strncmp(st.url, "magnet:", 7)) st.p2p = 1;
+  char epLbl[64] = "";
+  if (episodic()) {
+    const char *c = strchr(P.vid, ':');
+    int se = 0, ep = 0;
+    if (c && sscanf(c, ":%d:%d", &se, &ep) == 2) snprintf(epLbl, sizeof epLbl, "S%02dE%02d", se, ep);
+  }
+  dl_add_stream(&it, P.vid, epLbl, &st);
+}
 static void act(const char *id) {
   if (!strcmp(id, "pp")) toggle(); else if (!strcmp(id, "beg")) from_start(); else if (!strcmp(id, "asp")) next_aspect(); else if (!strcmp(id, "spd")) next_speed(); else if (!strcmp(id, "nxt")) next_auto(); else if (!strcmp(id, "cc")) cc_toggle();
+  else if (!strcmp(id, "dl")) { dl_current_stream(); }
   else if (!strcmp(id, "chn")) { hub_from_player(); return; }
   else open_tray(!strcmp(id, "eps") ? 1 : !strcmp(id, "src") ? 2 : !strcmp(id, "aud") ? 3 : 4);
   arm_hide();

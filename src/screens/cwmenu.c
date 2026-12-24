@@ -36,7 +36,7 @@
 #define CW 640.0f
 #define PX 36.0f
 #define IH 64.0f    /* an option, and 4 between them */
-enum { A_STREAMS, A_PLAY, A_RESTART, A_DETAILS, A_WATCHED, A_TRAILER, A_SIMILAR, A_REVIEWS, A_LIB, A_DISMISS, A_PIN, A_FORGET, A_CHSTREAMS, A_EDITHOME, A_MARK };
+enum { A_STREAMS, A_DL, A_PLAY, A_RESTART, A_DETAILS, A_WATCHED, A_TRAILER, A_SIMILAR, A_REVIEWS, A_LIB, A_DISMISS, A_PIN, A_FORGET, A_CHSTREAMS, A_EDITHOME, A_MARK };
 static struct {
   int open, closing, idx, n; int acts[12]; char labels[12][96]; const char *icons[12]; int mk; /* mk: the mark under the focus on the marks' row (0 Love, 1 Like, 2 Not for me) */ Item it; char kind[32], sub[400];
   Tween x, op; /* the panel's slide and fade: an even ease-out (the quick-tween curve put it all in the first two frames) */ Tween out, grow; double openAt; SGlass glass; FPill pill; Nudge nudge; float h, titleLines;
@@ -143,6 +143,7 @@ static void act(int a) {
   Item it = M.it; fpill_press(&M.pill);
   switch (a) {
     case A_STREAMS: cw_close(); detail_open_streams(it.videoId); break;
+    case A_DL: cw_close(); streams_show_download(it.type, it.id, it.videoId[0] ? it.videoId : it.id, it.name, it.epName); break;
     case A_PLAY: cw_close(); app_open_item(&it); break;
     case A_RESTART: cw_close(); app_play_from_start(&it); break;
     case A_DETAILS: { cw_close(); DetailParams p; memset(&p, 0, sizeof p); p.it = it; app_go(SCR_DETAIL, &p, 0); break; }
@@ -269,7 +270,7 @@ void cwmenu_show(const Item *it) {
     int pn = live_pinned(it->id); add(A_PIN, pn ? "minus" : "star", T(pn ? "Remove from favorites" : "Add to favorites"));
     if (live_used()) { ItemList b; int in = 0; if (live_band(&b)) { for (int i = 0; i < b.n; i++) if (!strcmp(b.items[i].id, it->id)) in = 1; itemlist_clear(&b); } if (in) add(A_FORGET, "eyeOff", T("Remove from Live now")); }
     goto laid; }
-  if (it->ep) add(A_STREAMS, "play", T("Streams")); else add(A_PLAY, "play", T(it->cw ? "Resume" : "Play"));
+  if (it->ep) { add(A_STREAMS, "play", T("Streams")); add(A_DL, "download", T("Download")); } else add(A_PLAY, "play", T(it->cw ? "Resume" : "Play"));
   Uint32 tm0 = SDL_GetTicks(); CwInfo ci; if (lib_cw_info(it, &ci) && (!it->ep || !strcmp(ci.vid, it->videoId))) add(A_RESTART, "restart", T("Watch from the beginning"));
   { int inL = lib_has(it->id); add(A_LIB, inL ? "minus" : "plus", T(inL ? "Remove from Library" : "Add to Library")); } /* (among the first) */
   if (!it->ep) add(A_DETAILS, "info", T("Details"));

@@ -3,6 +3,7 @@
 #include "screens/livehub.h"
 #include "screens/player.h"
 #include "screens/streams.h"
+#include "core/downloads.h"
 #include <SDL2/SDL.h>
 #include "screens/sheet.h"
 #include "core/app.h"
@@ -37,7 +38,7 @@
 enum { R_PLAIN, R_RESUME, R_BEST, R_HIDDEN }; /* R_HIDDEN: the last row, "N sources left out. Show them" */
 typedef struct { char name[96]; Stream *items; int n; int resume; } Group;
 static struct {
-  int open, zone; /* 0 list, 1 chips */ Tween x, op; /* the panel's slide and fade: an even ease-out (the quick-tween curve put it all in the first two frames) */ Tween out; int closing; SGlass glass;
+  int open, zone, dlMode; /* 0 list, 1 chips; dlMode: picking a source to download */ Tween x, op; /* the panel's slide and fade: an even ease-out (the quick-tween curve put it all in the first two frames) */ Tween out; int closing; SGlass glass;
   Group groups[MAXG]; int ng; unsigned tok, reqTok; int loading, raw; double t; char key[160]; Stream hiddenRow;
   char type[16], id[SB_ID], vid[SB_VID], title[256], ep[400];
   int filter, chipIdx; int chips[MAXG + 1]; int nchips; QT chipsX;
@@ -104,8 +105,13 @@ static Screen sheet = { NULL, NULL, key, tick, draw, NULL, NULL, NULL };
 static float sheet_x(void) { return app_rtl() ? 0 : SB_W - SW; }
 static char emptyNote[200]; /* said instead of "No streams found." (an episode that has not aired) */
 void streams_empty_note(const char *t) { snprintf(emptyNote, sizeof emptyNote, "%s", t ? t : ""); }
-static int rawWant;
+static int rawWant, dlWant;
+void streams_show_download(const char *type, const char *id, const char *vid, const char *title, const char *epLabel) {
+  dlWant = 1;
+  streams_show(type, id, vid, title, epLabel);
+}
 void streams_show(const char *type, const char *id, const char *vid, const char *title, const char *epLabel) {
+  S.dlMode = dlWant; dlWant = 0;
   emptyNote[0] = 0;
   char k[160]; snprintf(k, sizeof k, "%s|%s", type, vid);
   float cur = S.closing ? S.out.v : S.open ? S.op.v : 0; S.open = 1; S.closing = 0; S.zone = 0; if (app_overlay != &sheet) sUnder = app_overlay; app_overlay = &sheet; /* (over All channels: it has the keys again after) */
@@ -137,7 +143,9 @@ void streams_close(int instant) {
 }
 static void show_all(void) { char ty[16], id[64], vid[80], ti[256], ep[400]; snprintf(ty, sizeof ty, "%s", S.type); snprintf(id, sizeof id, "%s", S.id); snprintf(vid, sizeof vid, "%s", S.vid); snprintf(ti, sizeof ti, "%s", S.title); snprintf(ep, sizeof ep, "%s", S.ep);
   S.key[0] = 0; rawWant = 1; sound_play(SND_TOGGLE); streams_show(ty, id, vid, ti, ep); }
+static void dl_stream_act(const Stream *s);
 static void play(int i) { if (S.kind[i] == R_HIDDEN) { show_all(); return; } const Stream *s = S.items[i]; fpill_press(&S.pill);
+  if (S.dlMode) { dl_stream_act(s); streams_close(0); return; }
   if (overP && player_open()) { streams_close(0); hub_close(); player_zap_begin(); player_quiet_next(); } /* (over the picture: the switch fades through black as the channel keys do) */
   app_play(s, S.type, S.id, S.vid, 0); }
 /* the best pick's details: the row grows into a panel that hugs the stream's own words (every line as the addon wrote
@@ -146,7 +154,26 @@ static void play(int i) { if (S.kind[i] == R_HIDDEN) { show_all(); return; } con
 #define INFO_M 64.0f   /* the screen's safe margin */
 static const char *INFO_LBL[3] = { "Name", "Description", "File" };
 static const char *info_text(const Stream *s, int i) { return i == 0 ? s->name : i == 1 ? s->title : s->filename; }
-static const char *info_title(void) { return S.idx < S.n && S.kind[S.idx] == R_RESUME ? T("Resume last stream") : T("Best fit for this TV"); } /* the details panel's heading: the row it came from */
+static const char *info_title(void) { return S.idx < S.n && S.kind[S.idx] == R_RESUME ? T("Resume last stream") : S.idx < S.n && S.kind[S.idx] == R_BEST ? T("Best fit for this TV") : T("Stream details"); } /* the details panel's heading: the row it came from */
+static void dl_stream_act(const Stream *s) {
+  if (!s) return;
+  if (dl_is_torrent(s)) {
+    char tbuf[360];
+    if (S.ep[0]) snprintf(tbuf, sizeof tbuf, "%s %s", S.title, S.ep);
+    else snprintf(tbuf, sizeof tbuf, "%s", S.title);
+    dl_copy_magnet(s, tbuf);
+    return;
+  }
+  Item it; memset(&it, 0, sizeof it);
+  cJSON *m = sb_meta_cached(S.type, S.id);
+  if (m) sb_fill_item(&it, m, S.type);
+  snprintf(it.id, sizeof it.id, "%s", S.id);
+  snprintf(it.type, sizeof it.type, "%s", S.type);
+  if (!it.name[0]) snprintf(it.name, sizeof it.name, "%s", S.title);
+  dl_add_stream(&it, S.vid, S.ep, s);
+}
+static void info_close(void);
+static void info_dl_act(int a, int b) { (void)a; (void)b; if (S.infoS) dl_stream_act(S.infoS); info_close(); }
 static void info_sub(const Stream *s, char *out, size_t cap) { const char *sum = S.idx < S.n && S.kind[S.idx] == R_RESUME ? S.resumeSum : S.bestSum; snprintf(out, cap, "%s%s%s", s->addon, s->addon[0] && sum[0] ? "  \xc2\xb7  " : "", sum); }
 /* the widest line of some words (each of their lines measured alone) */
 static float lines_w(const char *t, int px, int wt) { float m = 0; char b[600]; const char *p = t;
@@ -155,6 +182,7 @@ static float lines_w(const char *t, int px, int wt) { float m = 0; char b[600]; 
 static float info_measure(const Stream *s, float w) {
   char sub[320]; info_sub(s, sub, sizeof sub); float h = text_line_height(30) + 8 + text_wrap_count(sub, w, 3, 24, 600, 0) * 32.0f;
   for (int i = 0; i < 3; i++) { const char *t = info_text(s, i); if (!t[0]) continue; h += 26 + text_line_height(21) + 6 + text_wrap_count(t, w, 80, 26, 400, 0) * 36.0f; }
+  h += 76; /* room for the Download / Copy Magnet button */
   return h; }
 static void info_open(void) {
   if (S.idx >= S.n) return; const Stream *s = S.items[S.idx]; S.infoS = s; S.info = 1; qt_set(&S.infoY, 0);
@@ -183,8 +211,9 @@ static int key(int k) {
     if (k == K_OK) ep_toggle(); else if (k == K_DOWN) { S.zone = S.nchips > 1 ? 1 : 0; sound_focus(); } else if (k == K_BACK || k == K_LEFT) streams_close(0); else nudge_start(&S.nudge, k);
     return 1; }
   if (S.info) { float mx = S.infoH - (S.infoTo[3] - 2 * INFO_PAD); if (mx < 0) mx = 0;
-    /* any way out closes it (it shrinks back into its row): Back, OK, Left/Right, or Up/Down past its ends */
-    if (k == K_BACK || k == K_OK || k == K_LEFT || k == K_RIGHT) info_close();
+    /* Download / Copy Magnet button (OK or Yellow or mouse click) */
+    if (k == K_BACK || k == K_LEFT || k == K_RIGHT) info_close();
+    else if (k == K_OK || k == K_YELLOW) { if (S.infoS) dl_stream_act(S.infoS); info_close(); }
     else if (k == K_DOWN || k == K_UP) { float to = S.infoY.to + (k == K_DOWN ? 160 : -160); to = to < 0 ? 0 : to > mx ? mx : to; if (to == S.infoY.to) info_close(); else qt_to(&S.infoY, to, 0.24f); }
     return 1; }
   if (S.zone == 1) {
@@ -197,7 +226,8 @@ static int key(int k) {
   if (k == K_DOWN) { if (S.idx < S.n - 1) S.idx++; else nudge_start(&S.nudge, k); }
   else if (k == K_UP) { if (S.idx > 0) S.idx--; else if (S.nchips > 1) S.zone = 1; else if (is_ep_list()) { S.zone = 2; sound_focus(); } else nudge_start(&S.nudge, k); }
   else if (k == K_RIGHT) nudge_start(&S.nudge, k);
-  else if (k == K_OK) { if (S.idx < S.n && S.kind[S.idx] == R_HIDDEN) show_all(); else if (S.idx < S.n && S.kind[S.idx] != R_PLAIN) { S.holding = 1; S.swelled = 0; S.holdAt = app_now(); } /* a tap plays it, held: its details */
+  else if (k == K_YELLOW) { if (S.idx < S.n && S.kind[S.idx] != R_HIDDEN) dl_stream_act(S.items[S.idx]); }
+  else if (k == K_OK) { if (S.idx < S.n && S.kind[S.idx] == R_HIDDEN) show_all(); else if (S.idx < S.n) { S.holding = 1; S.swelled = 0; S.holdAt = app_now(); } /* a tap plays it, held: details + Download */
     else if (S.idx < S.n) play(S.idx); }
   else if (k == K_LEFT || k == K_BACK) streams_close(0);
   return 1;
@@ -243,7 +273,7 @@ static void tick(float dt) {
   tween_tick(&S.phA, dt); tween_tick(&S.msgA, dt); tween_tick(&S.spA, dt); tween_tick(&S.infoK, dt); qt_tick(&S.infoY, dt); sglass_tick(&S.pglass, dt);
   { int rk = S.zone * 1000 + S.idx + (S.idx < S.n ? S.kind[S.idx] * 100000 : 0); if (rk != S.restKey) { S.restKey = rk; S.restAt = app_now(); } }
   if (S.holding) {
-    if (S.zone != 0 || S.idx >= S.n || S.kind[S.idx] == R_PLAIN || S.kind[S.idx] == R_HIDDEN || !S.open) S.holding = 0;
+    if (S.zone != 0 || S.idx >= S.n || S.kind[S.idx] == R_HIDDEN || !S.open) S.holding = 0;
     else if (app_hold_k(S.holdAt) >= 1) { S.holding = 0; info_open(); }
     else if (!app_ok_down()) { S.holding = 0; play(S.idx); }
     else if (app_hold_k(S.holdAt) > 0 && !S.swelled) { S.swelled = 1; sound_play(SND_HOLD); } }
@@ -314,6 +344,15 @@ static void draw_info(float x0, int rtl) {
     char lb[64]; snprintf(lb, sizeof lb, "%s", T(INFO_LBL[i])); text_upper(lb, sizeof lb);
     text_draw(lb, tx, y, 21, 800, WHITE_A(166), 1.4f, w, al); y += text_line_height(21) + 6;
     y += text_draw_wrapped(t, tx, y + (36 - text_line_height(26)) / 2, w, 80, 26, 400, WHITE_A(230), 0, al, 36) * 36.0f; }
+  { /* Download / Copy Magnet pill button */
+    const char *dlLbl = dl_is_hls(s) ? "HLS \xe2\x80\x94 Cannot Download" : dl_is_torrent(s) ? "Copy Magnet / Torrent Link" : "Download";
+    float bh = 50.0f, bw = text_width(dlLbl, 24, 600, 0) + 52.0f;
+    float bx = rtl ? px + pw - INFO_PAD - bw : px + INFO_PAD, by = y + 26.0f;
+    gfx_rrect(bx, by, bw, bh, bh * 0.5f, acc_a(0.95f));
+    gfx_ring(bx, by, bw, bh, bh * 0.5f, 1.5f, WHITE_A(90));
+    text_draw(dlLbl, bx + bw * 0.5f, by + (bh - text_line_height(24)) * 0.5f, 24, 600, ACC_FG, 0, 0, ALIGN_CENTER);
+    hit_add(bx, by - S.infoY.v, bw, bh, NULL, info_dl_act, 0, 0);
+  }
   gfx_offset_pop(); gfx_opacity_pop(); gfx_clip_pop();
   /* more below: a soft hint of it at the bottom edge */
   float mx = S.infoH - (S.infoTo[3] - 2 * INFO_PAD);
@@ -332,7 +371,7 @@ static void draw(void) {
   if (S.open && !S.closing && a >= 0.999f && fabsf(dx) < 0.01f && S.glass.ok && S.glass.a.v >= 0.999f) app_occluder(bx + 24, 0, bw - 48, SB_H); /* still and opaque */
   gfx_clip_push(rtl ? sx + SW - 1 : sx, 1, 1, SB_H - 2); gfx_ring(bx, 0, bw, SB_H, 32, 1, WHITE_A(18)); gfx_clip_pop(); /* its inner edge */
   float x0 = sx + PADX, lx = rtl ? x0 + LW : x0; int al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
-  float y = 52; float hw = text_draw(T("Streams"), lx, y + (30 - text_line_height(24)) / 2, 24, 600, WHITE_A(184), 0, 0, al);
+  float y = 52; float hw = text_draw(S.dlMode ? T("Download \xe2\x80\x94 pick a source") : T("Streams"), lx, y + (30 - text_line_height(24)) / 2, 24, 600, S.dlMode ? ACC3 : WHITE_A(184), 0, 0, al);
   if (S.spA.v > 0.001f) { gfx_opacity_push(S.spA.v); spinner(rtl ? lx - hw - 14 - 10 : lx + hw + 14 + 10, y + 15 + 1); gfx_opacity_pop(); }
   if (S.leftA.v > 0.001f && S.left[0]) { /* beside the spinner, quietly: how many addons are still to answer */
     float tx = rtl ? lx - hw - 14 - 20 - 12 : lx + hw + 14 + 20 + 12, ty = y + 15 + 1 - text_line_height(20) / 2.0f, ke = (float)((app_now() - S.leftAt) / 0.28); if (ke > 1) ke = 1; ke = ease_apply(EASE_CSS_EASE, ke);
@@ -377,9 +416,9 @@ static void draw(void) {
     if (ico) { icon_draw(S.kind[i] == R_HIDDEN ? "eye" : "play", rtl ? tx - ICO : tx, ty + (NM_LH - ICO) / 2 + 1, ICO, nc); tx += rtl ? -(ICO + 10) : ICO + 10; }
     int nl = text_draw_wrapped(nm, tx, ty + (NM_LH - text_line_height(NM_PX)) / 2, LW - 48 - (ico ? ICO + 10 : 0), 2, NM_PX, 600, nc, 0.2f, al, NM_LH); ty += nl * NM_LH + 8;
     if (ds[0]) text_draw_wrapped(ds, rtl ? lx - 24 + nx : x0 + 24 + nx, ty + (DS_LH - text_line_height(DS_PX)) / 2, LW - 48, DS_MAX, DS_PX, 400, f ? ACC_FG : WHITE_A(204), 0, al, DS_LH);
-    if (S.kind[i] != R_PLAIN && S.kind[i] != R_HIDDEN && f) { float ha = (float)((now - S.restAt - 3) / 0.4); ha = ha < 0 ? 0 : ha > 1 ? 1 : ha; /* resting on it 3 s: how to see all of it, faint */
+    if (S.kind[i] != R_HIDDEN && f) { float ha = (float)((now - S.restAt - 3) / 0.4); ha = ha < 0 ? 0 : ha > 1 ? 1 : ha; /* resting on it 3 s: how to see details & Download, faint */
       if (S.holding || S.info) ha = 0;
-      if (ha > 0) key_hint(rtl ? x0 + 24 + nx : x0 + LW - 24 + nx, iy + 18 + ny + NM_LH / 2, K_OK, T("Hold for details"), col_alpha(ACC_FG, 0.8f * ha), !rtl); /* the remote's OK, then what holding it does */
+      if (ha > 0) key_hint(rtl ? x0 + 24 + nx : x0 + LW - 24 + nx, iy + 18 + ny + NM_LH / 2, K_OK, T("Hold to download / details"), col_alpha(ACC_FG, 0.8f * ha), !rtl); /* the remote's OK, then what holding it does */
       float hk = S.holding ? app_hold_k(S.holdAt) : 0; if (hk > 0) hold_trace_draw(x0 + nx, iy + ny, LW, ih, 18, ease_apply(EASE_IN_OUT, hk)); }
     if (rdy > 0.01f) gfx_offset_pop(); if (fa < 1) gfx_opacity_pop(); }
   gfx_offset_pop(); gfx_clip_pop();

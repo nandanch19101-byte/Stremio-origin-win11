@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.0.5
+- **Offline Downloads (Windows 11)** *(ported from `stremio-origin/android-phone`)*:
+  - **Top-Bar Downloads Tab:** Added a dedicated **Downloads** tab (`Discover · Home · Library · Downloads`) showing live progress bars, download speed, ETA, file size (`downloaded / total`), used/free disk space, active folder path, **Open Folder**, **Change Folder**, **Clear Finished**, and per-item **Play**, **Pause/Resume/Retry**, **Folder**, and **Cancel/Delete** controls.
+  - **Download Location Prompt & Explorer-Friendly Files:** Defaults to `<installed_dir>\downloads` and prompts on the first download to either use the installed folder or choose a custom folder via the native Windows folder picker (`IFileOpenDialog`). Saves videos with clean, human-readable filenames (e.g. `Movie Name.mkv` / `Show - S01E02.mkv`) and provides one-click **Show in Explorer** (`explorer.exe /select`).
+  - **Disk Space Verification:** Checks available free disk space (`GetDiskFreeSpaceExA`) before starting/resuming and re-checks when HTTP `Content-Length` / `Content-Range` arrives (100 MB safety margin, 512 MB if size is unknown).
+  - **Source-Picking Flow:** Movies show a **Download** button (new downward-arrow SVG icon) that opens the source picker; series episodes offer **Download** in the episode long-press menu (global series download button removed); long-pressing any stream row in the Streams sheet shows **Stream details** with **Download**; and the **Video Player** includes a **Download** button for the currently playing source.
+  - **Magnet & `.torrent` Handling:** Detects magnet links, `p2p://` URLs, `.torrent` URLs/filenames, and `application/x-bittorrent` responses, copying the magnet/`.torrent` link to the Windows clipboard with a clear prompt to use an external torrent downloader.
+  - **HLS Protection & `< 100 MB` Sanity Check:** Blocks HLS/DASH streams (`.m3u8`, `.m3u`, `.mpd`, `/hls/`, `mpegurl`) with a clear message. If an HTTP download finishes under 100 MB, removes the incomplete/invalid file and prompts the user to choose another source.
+  - **Completion Sound & Sleep Prevention:** Plays a subtle notification chime on completion and uses `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` while downloads are active so the PC stays awake for transfers while allowing the display to turn off.
+  - **Settings → Downloads:** Added a dedicated category for **Open Downloads**, **Download folder**, **Open folder in Explorer**, **Use installed folder**, and **Simultaneous downloads** (`1`–`4`).
+
 ## v1.0.4
 - **Hybrid-GPU Adapter Fix (`win32/win_sys.c`):** Exported `NvOptimusEnablement` and `AmdPowerXpressRequestHighPerformance` so hybrid-GPU laptops (e.g. Ryzen + RTX 3060) bind ANGLE and `libmpv` to the discrete GPU instead of bouncing frames across adapters.
 - **ANGLE OpenGL ES 3.0 Upgrade (`src/main.c`):** Requests an ANGLE **OpenGL ES 3.0** context first (with automatic fallback to ES 2.0), logs `GL_VENDOR` / `GL_RENDERER` / `GL_VERSION`, and supports `SB_ANGLE_PLATFORM` / `NUVIO_ANGLE_PLATFORM` (`d3d11`, `d3d9`, `gl`, `vulkan`) overrides.

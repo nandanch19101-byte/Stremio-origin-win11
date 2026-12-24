@@ -66,6 +66,8 @@ LDFLAGS = [
     "-lbcrypt",
     "-lpsapi",
     "-lshell32",
+    "-lole32",
+    "-luuid",
     "-ladvapi32",
     "-lm",
     "-lpthread",

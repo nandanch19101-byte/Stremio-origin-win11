@@ -106,7 +106,7 @@ def build_installer(out_exe: str) -> int:
 
     entries = []
     for dp, dirnames, filenames in os.walk(DIST_DIR, followlinks=True):
-        dirnames[:] = sorted(d for d in dirnames if d.lower() not in ("obj", "tp"))
+        dirnames[:] = sorted(d for d in dirnames if d.lower() not in ("obj", "tp", "downloads"))
         for fn in sorted(filenames):
             if fn.lower() in ("objs.rsp", "installer_stub.exe", "changelog_inc.h"):
                 continue

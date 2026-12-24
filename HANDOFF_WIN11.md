@@ -6,7 +6,7 @@ This document summarizes everything done to port `stremio-origin/webos` (C / SDL
 
 ## 1. Directories & Upstream Reference
 
-- **Active Windows Port Workspace**: `<repo-root>` (`stremio-origin-win11`, current version `v1.0.4`)
+- **Active Windows Port Workspace**: `<repo-root>` (`stremio-origin-win11`, current version `v1.0.5`)
 - **Upstream Reference**: `stremio-origin/webos` (`v1.2.1`, commit `e1e99aa`)
 - **Ported Community Features**: `slvjtr1/webos2` (Clean/Super Clean sources, `I use debrid`, `submarks` + Arabic diacritics/cue normalization, drop shadow, outline off, buffering & input reset fixes)
 - **Reference Windows 11 Port** (same `win32/` + MSYS2 UCRT64 + ANGLE + `libmpv` pattern + circular pointer): `nuvio-native-win11` (`ponteiro.c`)
@@ -27,7 +27,7 @@ This document summarizes everything done to port `stremio-origin/webos` (C / SDL
 cd <repo-root>
 python win32\build.py
 ```
-- Outputs `build\win\stremioorigin.exe` (118 translation units) and stages **142 runtime DLLs**, `curl-ca-bundle.crt`, and `assets/` junction into `build\win\`.
+- Outputs `build\win\stremioorigin.exe` (120 translation units) and stages **142 runtime DLLs**, `curl-ca-bundle.crt`, and `assets/` junction into `build\win\`.
 - Static third-party archives (`freetype`, `harfbuzz`, `fribidi`, `cjson`, `qrcodegen`, `webp` with SSE2, `libass`) are cached in `build\win\tp\libtp.a` and `build\win\tp\libass.a`. Delete `build\win\tp\` to force a third-party rebuild.
 
 ### Build Standalone Installer (`release\installer.exe`)
@@ -69,6 +69,9 @@ python win32\make_installer.py release\installer.exe
 - `win32\dovi_stub.c` — Stub for `sbdovi_to81` so `libsbprev.dll` links without Rust `libdovi`.
 - `win32\installer_stub.c` & `win32\make_installer.py` — Standalone LZMS GUI installer/uninstaller with scrollable **Release Notes & Changelog** box fed from `CHANGELOG.md`.
 - `src\platform\win\plat_win.c` — Window sizing (borderless `SDL_WINDOW_FULLSCREEN_DESKTOP` unless `SB_WINDOW=WxH`), `SDL_HINT_OPENGL_ES_DRIVER="1"` for ANGLE, `%LOCALAPPDATA%\StremioOrigin` data dir, key mapping, and `SDL_ShowCursor(SDL_DISABLE)` in `plat_post_window()` so only the custom circular pointer renders.
+- `src\core\downloads.c` & `src\core\downloads.h` — Windows 11 Offline Downloads manager (ported from `stremio-origin/android-phone`): HTTP(S) ranged resume (`_chsize_s` fallback), disk space verification (`GetDiskFreeSpaceExA`), first-download folder prompt (`IFileOpenDialog` / installed dir), sanitized Explorer filenames, `explorer.exe /select`, magnet/`p2p://`/`.torrent` clipboard copy, HLS/DASH blocking, `<100 MB` sanity retry prompt, completion chime, and `SetThreadExecutionState` sleep prevention.
+- `src\screens\downloads_scr.c` & `src\screens\downloads_scr.h` — Top-bar **Downloads** screen (`SCR_DL`, `NAV_DL`) with live speed/ETA/size/progress, folder actions, and Cancel/Delete/Play/Explorer buttons.
+- `assets\download.svg` & `assets\icons.json` (`"download"`) — Arrow download SVG icon rendered by `src\ui\icon.c`.
 - `src\core\srcfilter.c` & `src\core\srcfilter.h` — Clean/Super Clean source filtering (`slvjtr1/webos2`): harmful file rejection (`.exe`, scripts, archives, shortcuts), season/episode & absolute episode matching, title/year/TMDB verification, CAM filtering.
 - `src\core\submarks.c` & `src\core\submarks.h` — Subtitle mark cleaning (`(...)`, quotation marks), Arabic diacritics (`tashkeel`) removal, and embedded Arabic cue normalization.
 - `src\platform\win\mem_win.c` — `GlobalMemoryStatusEx` + `GetProcessMemoryInfo`.

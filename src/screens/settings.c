@@ -23,6 +23,7 @@
 #include "core/p2p.h"
 #include "core/json.h"
 #include "core/best.h"
+#include "core/downloads.h"
 #include "ui/glass.h"
 #include "ui/gfx.h"
 #include "ui/text.h"
@@ -105,10 +106,10 @@ int settings_player_choices(const char *k, const char **v, const char **lb, int 
   for (size_t i = 0; i < sizeof PL / sizeof PL[0]; i++) if (!strcmp(PL[i].k, k)) { int n = PL[i].n < max ? PL[i].n : max; for (int j = 0; j < n; j++) { if (v) v[j] = PL[i].o[j].v; if (lb) lb[j] = PL[i].o[j].lb; } if (def) *def = PL[i].d; return n; }
   if (def) *def = ""; return 0; }
 static int lookList, openLookList; /* Appearance as the plain list (else two rows: Home Studio, All options as a list) */
-#define NCAT 12
+#define NCAT 13
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[4], playBase[19], playS[16], audBase[8], audS[8], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[10];
+static Setting lookAcc, lookB[4], playBase[19], playS[16], dlS[5], audBase[8], audS[8], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[10];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -308,6 +309,15 @@ static void build(void) {
   set_s(&playBase[17], "cleanSources", "Clean sources", "Leaves out wrong episodes, wrong titles, and junk", CLEANO, 3, "super");
 #ifdef SB_WIN
   set_s(&playBase[18], "winHwdec", "Hardware decoding", "Auto (Copy) avoids D3D11/ANGLE glitches; use Software if video still corrupts", HWD_OPTS, 3, "copy");
+  {
+    static const Opt DLN[] = { { "1", "1" }, { "2", "2" }, { "3", "3" }, { "4", "4" } };
+    char ddir[600]; dl_dir(ddir, sizeof ddir);
+    set_act(&dlS[0], "__dlOpen", "Open Downloads", "View progress, play downloaded videos, manage files");
+    set_act(&dlS[1], "__dlFolder", "Download folder", ddir); dlS[1].raw = 1;
+    set_act(&dlS[2], "__dlExplorer", "Open folder in Explorer", "Browse downloaded video files directly in Windows Explorer");
+    set_act(&dlS[3], "__dlDefault", "Use installed folder", "Save downloads inside Stremio Origin's installation directory");
+    set_s(&dlS[4], "dlAtOnce", "Simultaneous downloads", "How many files download at the same time", DLN, 4, "2");
+  }
 #endif
   set_s(&playBase[7], "dv7Convert", "Dolby Vision for Blu-ray copies", "Their picture is converted on this TV so it shows in Dolby Vision, not HDR10", OO, 2, "true");
   set_s(&playBase[6], "bgTrailerVol", "Volume", "The sound comes up softly to this level", SVOL, 10, look_def("bgTrailerVol")); playBase[6].sub = 1; /* (shown right under the trailers while they are on: play_layout; drawn as theirs, set in) */
@@ -346,6 +356,7 @@ static void build(void) {
   /* grouped by task: what you watch, what the screens look like, account and system; Log out on its own, last */
   Cat c[NCAT] = {
     { "General", "Playback", "set_play", "Best stream, next episode, torrents", NULL, playS, 6, 0 }, /* (the counts: play_layout) */
+    { "General", "Downloads", "saved", "Offline videos, download folder, disk space", NULL, dlS, 5, 0 },
     { "General", home_rows_only() ? "Arrange rows" : "Home Studio", "pf_edit", "", "hdemo", NULL, 0, 0, 2 }, /* (the tab itself opens it, on Home; its page, the studio playing) */
     { "General", "Player Studio", "ps_picture", "", "pdemo", NULL, 0, 0, 1 }, /* (the tab itself opens it; its page, the studio playing) */
     { "General", "Audio and subtitles", "set_aud", "Audio and subtitle languages, DTS, interface sounds", NULL, audS, 6, 0 }, /* (how subtitles look: Player Studio) */
@@ -629,6 +640,10 @@ static int key(int k) {
       if (!strcmp(op->k, "__traktOff")) { trakt_key_clear(); relang(); toast(T("The Trakt id is gone"), 2000, NULL); return 1; }
       if (!strcmp(op->k, "__keys")) { settings_open_keys(); return 1; }
       if (!strcmp(op->k, "__tserver")) { qrcard_show_tserver(ts_closed, NULL); return 1; }
+      if (!strcmp(op->k, "__dlOpen")) { app_go(SCR_DL, NULL, 0); return 1; }
+      if (!strcmp(op->k, "__dlFolder")) { if (dl_pick_folder()) { char ddir[600]; dl_dir(ddir, sizeof ddir); snprintf(dlS[1].ds, sizeof dlS[1].ds, "%s", ddir); S.dirty = 1; } return 1; }
+      if (!strcmp(op->k, "__dlExplorer")) { dl_open_folder(); return 1; }
+      if (!strcmp(op->k, "__dlDefault")) { char defD[600]; dl_default_dir(defD, sizeof defD); if (dl_set_dir(defD)) { snprintf(dlS[1].ds, sizeof dlS[1].ds, "%s", defD); toast("Downloads will be saved in the installed folder", 2600, NULL); S.dirty = 1; } return 1; }
       if (!strncmp(op->k, "__prof:", 7)) { int i = (int)(op - cat->opts); if (i >= 0 && i < PROF_MAX + 2 && pcFd[i] > 0) whos_edit_from(op->k + 7, pcFx[i], pcFy[i], pcFd[i]); else whos_edit(op->k + 7); return 1; }
       if (!strcmp(op->k, "__profAdd")) { whos_edit(NULL); return 1; }
       if (!strcmp(op->k, "__lookList")) { lookList = 1; play_layout(); S.idx = 0; S.dirty = 1; return 1; } /* the plain list, in place (Back: the two rows again) */
