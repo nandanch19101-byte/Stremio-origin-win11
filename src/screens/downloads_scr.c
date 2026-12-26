@@ -159,13 +159,15 @@ static void fmt_status(const Dl *d, char *out, size_t cap) {
       if (d->size > 0) {
         int pct = (int)(100.0 * d->got / d->size);
         if (pct > 100) pct = 100;
+        char cn[24] = "";
+        if (d->conns > 0) snprintf(cn, sizeof cn, "  \xc2\xb7  %d conn", d->conns);
         if (d->speed > 0 && d->size > d->got) {
           long long eta = (d->size - d->got) / d->speed;
-          if (eta >= 3600) snprintf(out, cap, "Downloading  \xc2\xb7  %d%%  \xc2\xb7  %s / %s  \xc2\xb7  %s/s  \xc2\xb7  %lldh %lldm left", pct, gotS, totS, spdS, eta / 3600, (eta % 3600) / 60);
-          else if (eta >= 60) snprintf(out, cap, "Downloading  \xc2\xb7  %d%%  \xc2\xb7  %s / %s  \xc2\xb7  %s/s  \xc2\xb7  %lldm left", pct, gotS, totS, spdS, eta / 60);
-          else snprintf(out, cap, "Downloading  \xc2\xb7  %d%%  \xc2\xb7  %s / %s  \xc2\xb7  %s/s  \xc2\xb7  %llds left", pct, gotS, totS, spdS, eta);
+          if (eta >= 3600) snprintf(out, cap, "Downloading  \xc2\xb7  %d%%  \xc2\xb7  %s / %s  \xc2\xb7  %s/s%s  \xc2\xb7  %lldh %lldm left", pct, gotS, totS, spdS, cn, eta / 3600, (eta % 3600) / 60);
+          else if (eta >= 60) snprintf(out, cap, "Downloading  \xc2\xb7  %d%%  \xc2\xb7  %s / %s  \xc2\xb7  %s/s%s  \xc2\xb7  %lldm left", pct, gotS, totS, spdS, cn, eta / 60);
+          else snprintf(out, cap, "Downloading  \xc2\xb7  %d%%  \xc2\xb7  %s / %s  \xc2\xb7  %s/s%s  \xc2\xb7  %llds left", pct, gotS, totS, spdS, cn, eta);
         } else {
-          snprintf(out, cap, "Downloading  \xc2\xb7  %d%%  \xc2\xb7  %s / %s", pct, gotS, totS);
+          snprintf(out, cap, "Downloading  \xc2\xb7  %d%%  \xc2\xb7  %s / %s%s", pct, gotS, totS, cn);
         }
       } else {
         snprintf(out, cap, "Downloading  \xc2\xb7  %s  \xc2\xb7  %s/s", gotS, spdS);

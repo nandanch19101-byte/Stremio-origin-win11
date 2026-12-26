@@ -1,5 +1,36 @@
 # Changelog
 
+## v2.0.0 — Battleworld
+*Like Marvel's Battleworld, this release brings together the strongest pieces from across multiple open-source universes into one native Windows 11 app.*
+
+### What Came From Each Universe & How It Was Integrated
+- **Download Engine Universe (`libprismdl.dll`)** — *from [`FortoGraphy/prism-download-manager`](https://github.com/FortoGraphy/prism-download-manager) (MIT License, © 2026 Jan Sechovec & Prism contributors)*:
+  - Wrapped `prism-engine v1.4.4` (Rust / `tokio` / `reqwest` / `rustls`) in a lean native C-ABI plugin (`tools/prismdl/` → **`libprismdl.dll`**, 8.6 MB) loaded dynamically via `dlopen`/`dlsym`, matching the exact `libsbengine.dll` / `libsbprev.dll` plugin architecture.
+  - **Multi-Connection Dynamic Segmentation:** Splits every HTTP(S)/Debrid download across up to **32 parallel connections** (default `8`, configurable in **Settings → Downloads → Connections per download (Prism)**). Idle workers steal the largest remaining segment at its midpoint so every connection stays busy to the final byte — tuned specifically with 64 MiB adaptive ranges for debrid hosts.
+  - **Single Sparse `.prismpart` File:** Writes directly to disk at final offsets (Windows NTFS sparse allocation, zero merge/copy step at 100%) and atomically renames on completion.
+  - **Crash-Safe Resume & Adaptive Limits:** Persists segment state to `<data_dir>\prismdl\<id>.resume.json` with `If-Range` / `ETag` / `Last-Modified` validation, auto-throttles connection count on `429`/`503`/`403` refusals, and retries transient drops with exponential backoff.
+  - **Graceful Fallback:** Automatically falls back to the built-in single-connection `libcurl` HTTP worker if `libprismdl.dll` is not present.
+- **Download UI & UX Universe** — *ported from [`stremio-origin/android-phone`](https://github.com/stremio-origin/android-phone)*:
+  - Dedicated top-bar **Downloads** tab (`Discover · Home · Library · Downloads`) showing live progress, **speed**, **active connection count (`N conn`)**, **ETA**, **file size**, used/free disk space, Explorer-friendly sanitized filenames, **Open Folder / Change Folder / Clear Finished**, and **Play / Pause / Resume / Retry / Folder / Cancel / Delete**.
+  - First-download location prompt (installed folder `<exe_dir>\downloads` or custom folder via native Windows `IFileOpenDialog`), `GetDiskFreeSpaceExA` disk-space guard (100 MB safety margin), `< 100 MB` sanity retry prompt, completion chime, and `SetThreadExecutionState` sleep prevention while downloading.
+  - Source-picking flow for movies, episode long-press menu for series, long-press **Stream details → Download**, **Video Player** Download button for the currently playing source, **magnet / `p2p://` / `.torrent`** clipboard copy, and HLS/DASH protection.
+  - Custom downward-arrow SVG icon (`assets/download.svg` & `assets/icons.json`).
+- **Clean Sources, Debrid & Subtitles Universe** — *from [`slvjtr1/webos2`](https://github.com/slvjtr1/webos2)*:
+  - Clean/Super Clean source filtering (junk/harmful file rejection, season/episode/absolute numbering verification, title/year/TMDB matching, CAM filtering, `"Show them"` override).
+  - **"I use debrid"** mode with faster 4 s / 7 s best-stream selection.
+  - Subtitle mark cleaning (`(...)` & quotes), Arabic diacritics (`tashkeel`) removal & cue normalization, Outline Off, Drop Shadow, and seek-preview buffering/input-reset fixes.
+- **Playback & Windows 11 Desktop Universe** — *from [`stremio-origin/webos`](https://github.com/stremio-origin/webos) & `nuvio-native-win11`*:
+  - Native C / SDL2 / ANGLE **OpenGL ES 3.0** renderer with hybrid-GPU discrete adapter exports (`NvOptimusEnablement` / `AmdPowerXpressRequestHighPerformance`) and constant VSync pacing.
+  - Internal **`libmpv`** player with safe copy-back hardware decoding (`Auto (Copy)` / `CUDA Copy` / `Software (CPU)`), full mouse & keyboard controls, circular pointer auto-hide, and `libsbprev.dll` seek previews.
+- **Torrents Universe (`libsbengine.dll`)** — *from `nuvio-engine` + `libtorrent 2.0.12`*:
+  - Built-in P2P torrent streaming inside the player (with LAN Cast discovery/pairing and privacy-first disabled remote telemetry/crash reporting).
+
+### Credits & Licenses
+- **[FortoGraphy/prism-download-manager](https://github.com/FortoGraphy/prism-download-manager)** — Copyright © 2026 Jan Sechovec and Prism contributors (**MIT License**).
+- **[stremio-origin/webos](https://github.com/stremio-origin/webos)** & **[stremio-origin/android-phone](https://github.com/stremio-origin/android-phone)** — Original Stremio Origin architecture and mobile Downloads UX.
+- **[slvjtr1/webos2](https://github.com/slvjtr1/webos2)** — Clean sources, debrid mode, subtitle enhancements, and buffering fixes.
+- **nuvio-native-win11 / nuvio-engine / libtorrent** — Windows 11 ANGLE/libmpv porting pattern, circular pointer, and P2P engine.
+
 ## v1.0.5
 - **Offline Downloads (Windows 11)** *(ported from `stremio-origin/android-phone`)*:
   - **Top-Bar Downloads Tab:** Added a dedicated **Downloads** tab (`Discover · Home · Library · Downloads`) showing live progress bars, download speed, ETA, file size (`downloaded / total`), used/free disk space, active folder path, **Open Folder**, **Change Folder**, **Clear Finished**, and per-item **Play**, **Pause/Resume/Retry**, **Folder**, and **Cancel/Delete** controls.

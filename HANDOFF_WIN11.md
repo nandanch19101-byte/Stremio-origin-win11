@@ -6,7 +6,7 @@ This document summarizes everything done to port `stremio-origin/webos` (C / SDL
 
 ## 1. Directories & Upstream Reference
 
-- **Active Windows Port Workspace**: `<repo-root>` (`stremio-origin-win11`, current version `v1.0.5`)
+- **Active Windows Port Workspace**: `<repo-root>` (`stremio-origin-win11`, current version `v2.0.0 — Battleworld`)
 - **Upstream Reference**: `stremio-origin/webos` (`v1.2.1`, commit `e1e99aa`)
 - **Ported Community Features**: `slvjtr1/webos2` (Clean/Super Clean sources, `I use debrid`, `submarks` + Arabic diacritics/cue normalization, drop shadow, outline off, buffering & input reset fixes)
 - **Reference Windows 11 Port** (same `win32/` + MSYS2 UCRT64 + ANGLE + `libmpv` pattern + circular pointer): `nuvio-native-win11` (`ponteiro.c`)
@@ -44,6 +44,16 @@ python win32\make_installer.py release\installer.exe
    gcc.exe -O2 -shared -std=gnu11 -DSBD_PREVIEW=1 -Isrc -IC:\msys64\ucrt64\include tools\dts\sbdts.c win32\dovi_stub.c -LC:\msys64\ucrt64\lib -lavformat -lavcodec -lswresample -lavutil -o build\win\libsbprev.dll
    ```
    *(Note: `-DSBD_PREVIEW=1` is required to compile `sbd_prev_get`.)*
+
+3. **Prism Multi-Connection Download Engine (`build\win\libprismdl.dll`)**:
+   - C-ABI wrapper lives in `tools\prismdl\` (`Cargo.toml`, `lib.rs`, `prismdl.h`), wrapping `FortoGraphy/prism-download-manager`'s `crates/prism-engine` (MIT License, © 2026 Jan Sechovec & Prism contributors).
+   - Built with Rust `stable-x86_64-pc-windows-gnu` + MSYS2 UCRT64:
+     ```powershell
+     $env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
+     cargo +stable-x86_64-pc-windows-gnu build --release -p prism-dl-ffi
+     Copy-Item target\release\prismdl.dll <repo-root>\build\win\libprismdl.dll
+     ```
+   - Dynamically loaded by `src\core\downloads.c` via `dlopen("libprismdl.dll", RTLD_NOW)` with automatic fallback to the built-in single-connection `libcurl` HTTP worker if absent.
 
 2. **P2P Torrent Engine (`build\win\libsbengine.dll`)**:
    - Sources are in `build\engine\src` (`nuvio-engine` commit `99a1860` + `tools\engine\engine.patch`), `build\engine\deps\nuvio_boost-src` (Boost 1.86.0), and `build\engine\deps\nuvio_libtorrent-src` (`libtorrent 2.0.12` at `740a0b9aeabe00e762cc0efe4a0f27593db2550b`).

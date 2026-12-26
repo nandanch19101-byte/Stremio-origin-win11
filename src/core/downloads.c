@@ -1,5 +1,7 @@
 /* Offline Downloads for Windows 11 (ported from stremio-origin/android-phone). */
 #include "core/downloads.h"
+#include "../tools/prismdl/prismdl.h"
+#include <dlfcn.h>
 #include "core/app.h"
 #include "core/best.h"
 #include "core/i18n.h"
@@ -63,6 +65,56 @@ static Td TDL[NL];
 static double savedAt;
 static double tdWait;
 static int qIdx[MAXD], qN, qAt, qBusy;
+static const prismdl_api *P_;
+static int pTried;
+static int pLastConns = -1;
+
+static int dl_conns(void) {
+  int n = atoi(store_get("dlConns", "8"));
+  if (n < 1) n = 1;
+  if (n > 32) n = 32;
+  return n;
+}
+
+static int ensure_dir_recursive(const char *path);
+
+static const prismdl_api *prism_eng(void) {
+  int cn = dl_conns();
+  if (pTried) {
+    if (P_ && cn != pLastConns) {
+      char sd[700];
+      snprintf(sd, sizeof sd, "%s\\prismdl", store_data_dir());
+      P_->start(sd, cn);
+      pLastConns = cn;
+    }
+    return P_;
+  }
+  pTried = 1;
+  const char *names[] = { "libprismdl.dll", "build\\win\\libprismdl.dll", "prismdl.dll" };
+  void *h = NULL;
+  for (int i = 0; i < 3 && !h; i++) h = dlopen(names[i], RTLD_NOW);
+  if (!h) {
+    fprintf(stderr, "[dl] no libprismdl.dll (%s): using built-in HTTP worker\n", dlerror());
+    return NULL;
+  }
+  prismdl_get_fn g = (prismdl_get_fn)dlsym(h, "prismdl_get");
+  const prismdl_api *a = g ? g() : NULL;
+  if (!a || a->api() != PRISMDL_API_VERSION) {
+    fprintf(stderr, "[dl] libprismdl.dll ABI mismatch\n");
+    return NULL;
+  }
+  char sd[700];
+  snprintf(sd, sizeof sd, "%s\\prismdl", store_data_dir());
+  ensure_dir_recursive(sd);
+  if (a->start(sd, cn) != 0) {
+    fprintf(stderr, "[dl] libprismdl.dll failed to start\n");
+    return NULL;
+  }
+  pLastConns = cn;
+  P_ = a;
+  fprintf(stderr, "[dl] loaded Prism engine: %s (%d connections/file)\n", a->version(), cn);
+  return P_;
+}
 
 /* ---- helpers ---- */
 
@@ -308,6 +360,7 @@ static void save(void) {
     cJSON_AddStringToObject(o, "file", d->file);
     cJSON_AddStringToObject(o, "info", d->info);
     cJSON_AddStringToObject(o, "err", d->err);
+    cJSON_AddStringToObject(o, "gid", d->gid);
     cJSON_AddNumberToObject(o, "size", (double)d->size);
     cJSON_AddNumberToObject(o, "got", (double)d->got);
     cJSON_AddNumberToObject(o, "state", d->state == DL_RUNNING ? DL_QUEUED : d->state);
@@ -341,6 +394,7 @@ static void load(void) {
     snprintf(d->file, sizeof d->file, "%s", js_str(o, "file", ""));
     snprintf(d->info, sizeof d->info, "%s", js_str(o, "info", ""));
     snprintf(d->err, sizeof d->err, "%s", js_str(o, "err", ""));
+    snprintf(d->gid, sizeof d->gid, "%s", js_str(o, "gid", ""));
     d->size = (long long)js_num(o, "size", 0);
     d->got = (long long)js_num(o, "got", 0);
     d->state = (int)js_num(o, "state", DL_QUEUED);
@@ -767,8 +821,129 @@ void dl_tick(void) {
     }
   }
 
-  /* Start queued HTTP(S) downloads */
-  if (lanes_on() < at_once()) {
+  /* Prism multi-connection engine (libprismdl.dll) for HTTP(S) / Debrid downloads */
+  const prismdl_api *pe = prism_eng();
+  if (pe) {
+    int pRun = 0, pChanged = 0;
+    for (int i = 0; i < nd; i++)
+      if (D[i].gid[0] && D[i].state == DL_RUNNING) pRun++;
+    for (int i = 0; i < nd; i++) {
+      Dl *d = &D[i];
+      if (d->state == DL_QUEUED && !d->gid[0] && d->url[0] && !is_p2p(d)) {
+        if (pRun >= at_once()) continue;
+        char dir[600], ebuf[200];
+        dl_dir(dir, sizeof dir);
+        if (!check_disk_space(dir, d->size, d->got, ebuf, sizeof ebuf)) {
+          d->state = DL_FAILED;
+          snprintf(d->err, sizeof d->err, "%s", ebuf);
+          toast(ebuf, 3600, NULL);
+          pChanged = 1;
+          continue;
+        }
+        build_file_path(d);
+        const char *base = strrchr(d->file, '\\');
+        if (!base) base = strrchr(d->file, '/');
+        base = base ? base + 1 : d->file;
+        char id[48] = "";
+        if (pe->add(d->url, dir, base, NULL, id, (int)sizeof id) == 0 && id[0]) {
+          snprintf(d->gid, sizeof d->gid, "%s", id);
+          d->state = DL_RUNNING;
+          d->err[0] = 0;
+          d->speed = 0;
+          d->conns = 0;
+          pRun++;
+          pChanged = 1;
+          fprintf(stderr, "[dl] prism started %s -> %s (%s)\n", d->name, d->file, id);
+        } else {
+          d->state = DL_FAILED;
+          snprintf(d->err, sizeof d->err, "%s", "Prism engine rejected download");
+          toast(d->err, 3000, NULL);
+          pChanged = 1;
+        }
+        continue;
+      }
+      if (!d->gid[0] || d->state == DL_DONE || d->state == DL_NOSTREAM) continue;
+      prismdl_stat st;
+      memset(&st, 0, sizeof st);
+      if (pe->stat(d->gid, &st) != 0 || st.state == PRISMDL_GONE) {
+        d->gid[0] = 0;
+        if (d->state == DL_RUNNING) d->state = DL_QUEUED;
+        pChanged = 1;
+        continue;
+      }
+      d->got = st.done;
+      if (st.total > 0) d->size = st.total;
+      d->speed = st.speed;
+      d->conns = st.connections;
+      if (st.path[0]) snprintf(d->file, sizeof d->file, "%s", st.path);
+
+      if (st.state == PRISMDL_DONE && d->state != DL_DONE) {
+        if (d->got > 0 && d->got < DL_MIN_VALID_BYTES) {
+          char szS[32];
+          dl_fmt_bytes(d->got, szS, sizeof szS);
+          pe->remove(d->gid, 1);
+          d->gid[0] = 0;
+          if (d->file[0]) remove(d->file);
+          d->state = DL_FAILED;
+          d->conns = 0;
+          d->speed = 0;
+          snprintf(d->err, sizeof d->err, "File too small (%s < 100 MB) \xe2\x80\x94 choose another source", szS);
+          save();
+#ifdef _WIN32
+          char prompt[640];
+          snprintf(prompt, sizeof prompt,
+                   "\"%s\" finished with only %s (less than 100 MB), which likely means it didn't download properly.\n\n"
+                   "Would you like to choose another source?",
+                   d->name, szS);
+          wchar_t wprompt[640];
+          MultiByteToWideChar(CP_UTF8, 0, prompt, -1, wprompt, 640);
+          int r = MessageBoxW(GetForegroundWindow(), wprompt, L"Download Too Small",
+                              MB_YESNO | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+          if (r == IDYES) {
+            char ty[16], id2[SB_ID], vid2[SB_VID], nm2[256], ep2[200];
+            snprintf(ty, sizeof ty, "%s", d->type);
+            snprintf(id2, sizeof id2, "%s", d->id);
+            snprintf(vid2, sizeof vid2, "%s", d->vid);
+            snprintf(nm2, sizeof nm2, "%s", d->name);
+            snprintf(ep2, sizeof ep2, "%s", d->ep);
+            dl_remove(i, 0);
+            streams_show_download(ty, id2, vid2, nm2, ep2);
+            break;
+          }
+#endif
+        } else {
+          d->state = DL_DONE;
+          d->speed = 0;
+          d->conns = 0;
+          d->err[0] = 0;
+          sound_play(SND_TOGGLE);
+#ifdef _WIN32
+          MessageBeep(MB_OK);
+#endif
+          char msg[320];
+          snprintf(msg, sizeof msg, "Downloaded: %s", d->name);
+          toast(msg, 2800, NULL);
+        }
+        pChanged = 1;
+      } else if (st.state == PRISMDL_ERROR && d->state == DL_RUNNING) {
+        d->state = DL_FAILED;
+        d->speed = 0;
+        d->conns = 0;
+        snprintf(d->err, sizeof d->err, "%s", st.err[0] ? st.err : "Download failed");
+        toast(d->err, 3200, NULL);
+        pChanged = 1;
+      } else if (st.state == PRISMDL_PAUSED && d->state == DL_RUNNING) {
+        d->state = DL_PAUSED;
+        d->speed = 0;
+        d->conns = 0;
+        pChanged = 1;
+      }
+    }
+    if (pChanged || app_now() - savedAt > 5) save();
+  }
+
+  /* Fallback: plain built-in HTTP(S) worker when libprismdl.dll is not loaded */
+  if (!pe && lanes_on() < at_once()) {
     for (int k = 0; k < NL; k++) {
       if (WK[k].busy || TDL[k].on) continue;
       int started = 0;
@@ -1107,6 +1282,29 @@ void dl_pause(int i) {
   load();
   if (i < 0 || i >= nd) return;
   Dl *d = &D[i];
+  if (d->gid[0] && prism_eng()) {
+    const prismdl_api *pe = prism_eng();
+    if (d->state == DL_RUNNING || d->state == DL_QUEUED) {
+      pe->pause(d->gid);
+      d->state = DL_PAUSED;
+      d->speed = 0;
+      d->conns = 0;
+    } else if (d->state == DL_PAUSED || d->state == DL_FAILED) {
+      char dir[600], ebuf[200];
+      dl_dir(dir, sizeof dir);
+      if (!check_disk_space(dir, d->size, d->got, ebuf, sizeof ebuf)) {
+        snprintf(d->err, sizeof d->err, "%s", ebuf);
+        toast(ebuf, 3600, NULL);
+        save();
+        return;
+      }
+      d->err[0] = 0;
+      pe->resume(d->gid);
+      d->state = DL_RUNNING;
+    }
+    save();
+    return;
+  }
   if (d->state == DL_RUNNING) {
     int k = lane_of(i);
     if (k >= 0) {
@@ -1164,6 +1362,10 @@ void dl_remove(int i, int deleteFile) {
     } else if (t->idx > i) {
       t->idx--;
     }
+  }
+  if (D[i].gid[0] && prism_eng()) {
+    prism_eng()->remove(D[i].gid, deleteFile);
+    D[i].gid[0] = 0;
   }
   if (deleteFile && D[i].file[0]) remove(D[i].file);
   memmove(&D[i], &D[i + 1], (size_t)(nd - i - 1) * sizeof *D);

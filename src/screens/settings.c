@@ -109,7 +109,7 @@ static int lookList, openLookList; /* Appearance as the plain list (else two row
 #define NCAT 13
 #define MAXROWS 48
 static Setting profS[PROF_MAX + 2]; /* Profiles: each one (its editor), Add, Ask at start (screens/whos.c) */
-static Setting lookAcc, lookB[4], playBase[19], playS[16], dlS[5], audBase[8], audS[8], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[10];
+static Setting lookAcc, lookB[4], playBase[19], playS[16], dlS[6], audBase[8], audS[8], lookS[10], langS[44], langOpt, keyS[4], traktS[6], addonS[40], acctS[1], supS[10];
 static Cat cats[NCAT]; static int ncat;
 static int cat_of(const Setting *opts) { for (int i = 0; i < ncat; i++) if (cats[i].opts == opts) return i; return -1; } /* a page by its rows (its place moves as pages come and go) */ /* (Keys leaves when this build carries every key) */
 
@@ -311,12 +311,14 @@ static void build(void) {
   set_s(&playBase[18], "winHwdec", "Hardware decoding", "Auto (Copy) avoids D3D11/ANGLE glitches; use Software if video still corrupts", HWD_OPTS, 3, "copy");
   {
     static const Opt DLN[] = { { "1", "1" }, { "2", "2" }, { "3", "3" }, { "4", "4" } };
+    static const Opt DLC[] = { { "1", "1" }, { "4", "4" }, { "8", "8 (recommended)" }, { "16", "16" }, { "32", "32 (max)" } };
     char ddir[600]; dl_dir(ddir, sizeof ddir);
     set_act(&dlS[0], "__dlOpen", "Open Downloads", "View progress, play downloaded videos, manage files");
     set_act(&dlS[1], "__dlFolder", "Download folder", ddir); dlS[1].raw = 1;
     set_act(&dlS[2], "__dlExplorer", "Open folder in Explorer", "Browse downloaded video files directly in Windows Explorer");
     set_act(&dlS[3], "__dlDefault", "Use installed folder", "Save downloads inside Stremio Origin's installation directory");
     set_s(&dlS[4], "dlAtOnce", "Simultaneous downloads", "How many files download at the same time", DLN, 4, "2");
+    set_s(&dlS[5], "dlConns", "Connections per download (Prism)", "Parallel segments per file (up to 32x acceleration)", DLC, 5, "8");
   }
 #endif
   set_s(&playBase[7], "dv7Convert", "Dolby Vision for Blu-ray copies", "Their picture is converted on this TV so it shows in Dolby Vision, not HDR10", OO, 2, "true");
@@ -356,7 +358,7 @@ static void build(void) {
   /* grouped by task: what you watch, what the screens look like, account and system; Log out on its own, last */
   Cat c[NCAT] = {
     { "General", "Playback", "set_play", "Best stream, next episode, torrents", NULL, playS, 6, 0 }, /* (the counts: play_layout) */
-    { "General", "Downloads", "saved", "Offline videos, download folder, disk space", NULL, dlS, 5, 0 },
+    { "General", "Downloads", "download", "Prism multi-connection engine, folder, disk space", NULL, dlS, 6, 0 },
     { "General", home_rows_only() ? "Arrange rows" : "Home Studio", "pf_edit", "", "hdemo", NULL, 0, 0, 2 }, /* (the tab itself opens it, on Home; its page, the studio playing) */
     { "General", "Player Studio", "ps_picture", "", "pdemo", NULL, 0, 0, 1 }, /* (the tab itself opens it; its page, the studio playing) */
     { "General", "Audio and subtitles", "set_aud", "Audio and subtitle languages, DTS, interface sounds", NULL, audS, 6, 0 }, /* (how subtitles look: Player Studio) */

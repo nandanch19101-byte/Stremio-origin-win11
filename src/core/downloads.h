@@ -32,9 +32,11 @@ typedef struct {
   char file[600];
   char info[900];
   char err[200];
+  char gid[48];     /* task id in libprismdl.dll (empty when using plain HTTP worker) */
   long long size;   /* total expected bytes (0 if unknown yet) */
   long long got;    /* bytes written to disk */
   long long speed;  /* smoothed bytes/sec */
+  int conns;        /* active parallel connections (Prism engine) */
   int state;        /* DL_* */
 } Dl;
 
