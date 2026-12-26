@@ -45,8 +45,9 @@ python win32\make_installer.py release\installer.exe
    ```
    *(Note: `-DSBD_PREVIEW=1` is required to compile `sbd_prev_get`.)*
 
-3. **Prism Multi-Connection Download Engine (`build\win\libprismdl.dll`)**:
-   - C-ABI wrapper lives in `tools\prismdl\` (`Cargo.toml`, `lib.rs`, `prismdl.h`), wrapping `FortoGraphy/prism-download-manager`'s `crates/prism-engine` (MIT License, © 2026 Jan Sechovec & Prism contributors).
+3. **Prism Unified Download Engine (`build\win\libprismdl.dll`)**:
+   - C-ABI wrapper lives in `tools\prismdl\` (`Cargo.toml`, `lib.rs`, `prismdl.h`), wrapping `FortoGraphy/prism-download-manager`'s `crates/prism-engine` + `crates/prism-torrent` (`librqbit 9.1.0`, MIT License, © 2026 Jan Sechovec & Prism contributors).
+   - Handles **HTTP(S)/Debrid** (up to 32 parallel connections), **BitTorrent/magnet/`p2p://`/`.torrent`** (with DHT-port-conflict fallback + public trackers), and **HLS/DASH** (`engine.start_media`).
    - Built with Rust `stable-x86_64-pc-windows-gnu` + MSYS2 UCRT64:
      ```powershell
      $env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
@@ -54,6 +55,7 @@ python win32\make_installer.py release\installer.exe
      Copy-Item target\release\prismdl.dll <repo-root>\build\win\libprismdl.dll
      ```
    - Dynamically loaded by `src\core\downloads.c` via `dlopen("libprismdl.dll", RTLD_NOW)` with automatic fallback to the built-in single-connection `libcurl` HTTP worker if absent.
+   - Automated verification: `python -m pytest tests/test_battleworld_downloads.py -v` (**18/18 passing**, including 11 HLS tests).
 
 2. **P2P Torrent Engine (`build\win\libsbengine.dll`)**:
    - Sources are in `build\engine\src` (`nuvio-engine` commit `99a1860` + `tools\engine\engine.patch`), `build\engine\deps\nuvio_boost-src` (Boost 1.86.0), and `build\engine\deps\nuvio_libtorrent-src` (`libtorrent 2.0.12` at `740a0b9aeabe00e762cc0efe4a0f27593db2550b`).

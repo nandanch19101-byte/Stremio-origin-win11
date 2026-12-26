@@ -427,7 +427,7 @@ static void build_file_path(Dl *d) {
   dl_dir(dir, sizeof dir);
 
   const char *ext = "mkv";
-  if (strcasestr(d->url, ".mp4")) ext = "mp4";
+  if (strcasestr(d->url, ".mp4") || strcasestr(d->url, ".m3u8") || strcasestr(d->url, ".mpd") || strcasestr(d->url, "/hls/")) ext = "mp4";
   else if (strcasestr(d->url, ".avi")) ext = "avi";
   else if (strcasestr(d->url, ".webm")) ext = "webm";
   else if (strcasestr(d->url, ".mov")) ext = "mov";
@@ -829,7 +829,7 @@ void dl_tick(void) {
       if (D[i].gid[0] && D[i].state == DL_RUNNING) pRun++;
     for (int i = 0; i < nd; i++) {
       Dl *d = &D[i];
-      if (d->state == DL_QUEUED && !d->gid[0] && d->url[0] && !is_p2p(d)) {
+      if (d->state == DL_QUEUED && !d->gid[0] && d->url[0] && (!is_p2p(d) || pe)) {
         if (pRun >= at_once()) continue;
         char dir[600], ebuf[200];
         dl_dir(dir, sizeof dir);
@@ -845,7 +845,7 @@ void dl_tick(void) {
         if (!base) base = strrchr(d->file, '/');
         base = base ? base + 1 : d->file;
         char id[48] = "";
-        if (pe->add(d->url, dir, base, NULL, id, (int)sizeof id) == 0 && id[0]) {
+        if (pe->add(d->url, dir, is_p2p(d) ? "" : base, NULL, id, (int)sizeof id) == 0 && id[0]) {
           snprintf(d->gid, sizeof d->gid, "%s", id);
           d->state = DL_RUNNING;
           d->err[0] = 0;
@@ -958,7 +958,7 @@ void dl_tick(void) {
     }
   }
 
-  td_tick();
+  if (!pe) td_tick();
 
 #ifdef _WIN32
   /* Keep Windows system awake (network & CPU active) while downloads run,
@@ -1117,21 +1117,31 @@ int dl_is_hls(const Stream *s) {
   return 0;
 }
 
+static int is_local_torrent_proxy(const char *u) {
+  return u && (!strncmp(u, "http://127.0.0.1:", 17) || !strncmp(u, "http://localhost:", 17)) &&
+         strstr(u, "/stream/") != NULL;
+}
+
 int dl_add_stream(const Item *it, const char *vid, const char *ep, const Stream *s) {
   load();
   if (!it || !s) return 0;
-  if (dl_is_hls(s)) {
+  if (is_local_torrent_proxy(s->url)) {
+    toast("Torrent stream \xe2\x80\x94 open Sources and long-press to copy its magnet link", 4000, NULL);
+    return 0;
+  }
+  if (dl_is_hls(s) && !prism_eng()) {
     toast("This stream doesn't support downloading (HLS) \xe2\x80\x94 please choose another source", 4000, NULL);
     return 0;
   }
   if (dl_is_torrent(s)) {
-    char tbuf[360];
-    if (ep && *ep) snprintf(tbuf, sizeof tbuf, "%s %s", it->name, ep);
-    else snprintf(tbuf, sizeof tbuf, "%s", it->name);
-    dl_copy_magnet(s, tbuf);
-    return 0;
-  }
-  if (strncmp(s->url, "http", 4) != 0) {
+    if (!prism_eng()) {
+      char tbuf[360];
+      if (ep && *ep) snprintf(tbuf, sizeof tbuf, "%s %s", it->name, ep);
+      else snprintf(tbuf, sizeof tbuf, "%s", it->name);
+      dl_copy_magnet(s, tbuf);
+      return 0;
+    }
+  } else if (strncmp(s->url, "http", 4) != 0) {
     toast("This stream can't be downloaded", 2600, NULL);
     return 0;
   }
@@ -1197,14 +1207,14 @@ static void on_best_done(const Stream *s, const BestRate *r, void *ud) {
       D[i].state = DL_NOSTREAM;
       snprintf(D[i].err, sizeof D[i].err, "%s", "No downloadable stream found");
       toast(D[i].err, 2600, NULL);
-    } else if (dl_is_torrent(s)) {
+    } else if (dl_is_torrent(s) && !prism_eng()) {
       char tbuf[360];
       if (D[i].ep[0]) snprintf(tbuf, sizeof tbuf, "%s %s", D[i].name, D[i].ep);
       else snprintf(tbuf, sizeof tbuf, "%s", D[i].name);
       dl_copy_magnet(s, tbuf);
       D[i].state = DL_FAILED;
       snprintf(D[i].err, sizeof D[i].err, "%s", "Torrent link copied to clipboard");
-    } else if (strncmp(s->url, "http", 4) != 0) {
+    } else if (!dl_is_torrent(s) && strncmp(s->url, "http", 4) != 0) {
       D[i].state = DL_NOSTREAM;
       snprintf(D[i].err, sizeof D[i].err, "%s", "No downloadable stream found");
       toast(D[i].err, 2600, NULL);

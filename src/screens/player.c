@@ -2031,7 +2031,8 @@ static struct { float y, h, ux, uw, dx, dw, ox, ow; } PZ; /* the card's parts, f
 static struct { float x[16], y, w[16], h, dx, dy, dw, dh, lx, ly, lw, lh, rx, ry, rw, rh; int n, lo; } SZ; /* style card rects for pointer */
 static void hub_from_player(void) { close_tray(); P.osd = 0; P.mode = 6; hub_open(1, P.id); } /* the live hub over the channel playing (mode 6) */
 static void dl_current_stream(void) {
-  if (!P.url[0]) { toast("No stream URL to download", 2200, NULL); return; }
+  const char *origUrl = P.st.url[0] ? P.st.url : P.url;
+  if (!origUrl[0]) { toast("No stream URL to download", 2200, NULL); return; }
   Item it; memset(&it, 0, sizeof it);
   snprintf(it.id, sizeof it.id, "%s", P.id);
   snprintf(it.type, sizeof it.type, "%s", P.type);
@@ -2039,11 +2040,11 @@ static void dl_current_stream(void) {
   snprintf(it.poster, sizeof it.poster, "%s", P.poster);
   snprintf(it.background, sizeof it.background, "%s", P.bg);
   snprintf(it.videoId, sizeof it.videoId, "%s", P.vid);
-  Stream st; memset(&st, 0, sizeof st);
-  snprintf(st.url, sizeof st.url, "%s", P.url);
-  snprintf(st.name, sizeof st.name, "%s", P.sname);
-  snprintf(st.addon, sizeof st.addon, "%s", P.saddon);
-  if (!strncmp(st.url, "p2p://", 6) || !strncmp(st.url, "magnet:", 7)) st.p2p = 1;
+  Stream st = P.st;
+  if (!st.url[0]) snprintf(st.url, sizeof st.url, "%s", P.url);
+  if (!st.name[0]) snprintf(st.name, sizeof st.name, "%s", P.sname);
+  if (!st.addon[0]) snprintf(st.addon, sizeof st.addon, "%s", P.saddon);
+  if (!strncasecmp(st.url, "p2p://", 6) || !strncasecmp(st.url, "magnet:", 7)) st.p2p = 1;
   char epLbl[64] = "";
   if (episodic()) {
     const char *c = strchr(P.vid, ':');

@@ -157,13 +157,6 @@ static const char *info_text(const Stream *s, int i) { return i == 0 ? s->name :
 static const char *info_title(void) { return S.idx < S.n && S.kind[S.idx] == R_RESUME ? T("Resume last stream") : S.idx < S.n && S.kind[S.idx] == R_BEST ? T("Best fit for this TV") : T("Stream details"); } /* the details panel's heading: the row it came from */
 static void dl_stream_act(const Stream *s) {
   if (!s) return;
-  if (dl_is_torrent(s)) {
-    char tbuf[360];
-    if (S.ep[0]) snprintf(tbuf, sizeof tbuf, "%s %s", S.title, S.ep);
-    else snprintf(tbuf, sizeof tbuf, "%s", S.title);
-    dl_copy_magnet(s, tbuf);
-    return;
-  }
   Item it; memset(&it, 0, sizeof it);
   cJSON *m = sb_meta_cached(S.type, S.id);
   if (m) sb_fill_item(&it, m, S.type);
@@ -173,7 +166,20 @@ static void dl_stream_act(const Stream *s) {
   dl_add_stream(&it, S.vid, S.ep, s);
 }
 static void info_close(void);
+static void copy_stream_link(const Stream *s) {
+  if (!s || !s->url[0]) { toast("No link to copy", 2000, NULL); return; }
+  if (dl_is_torrent(s)) {
+    char tbuf[360];
+    if (S.ep[0]) snprintf(tbuf, sizeof tbuf, "%s %s", S.title, S.ep);
+    else snprintf(tbuf, sizeof tbuf, "%s", S.title);
+    dl_copy_magnet(s, tbuf);
+    return;
+  }
+  SDL_SetClipboardText(s->url);
+  toast("Download link copied to clipboard", 2400, NULL);
+}
 static void info_dl_act(int a, int b) { (void)a; (void)b; if (S.infoS) dl_stream_act(S.infoS); info_close(); }
+static void info_copy_act(int a, int b) { (void)a; (void)b; if (S.infoS) copy_stream_link(S.infoS); info_close(); }
 static void info_sub(const Stream *s, char *out, size_t cap) { const char *sum = S.idx < S.n && S.kind[S.idx] == R_RESUME ? S.resumeSum : S.bestSum; snprintf(out, cap, "%s%s%s", s->addon, s->addon[0] && sum[0] ? "  \xc2\xb7  " : "", sum); }
 /* the widest line of some words (each of their lines measured alone) */
 static float lines_w(const char *t, int px, int wt) { float m = 0; char b[600]; const char *p = t;
@@ -344,14 +350,22 @@ static void draw_info(float x0, int rtl) {
     char lb[64]; snprintf(lb, sizeof lb, "%s", T(INFO_LBL[i])); text_upper(lb, sizeof lb);
     text_draw(lb, tx, y, 21, 800, WHITE_A(166), 1.4f, w, al); y += text_line_height(21) + 6;
     y += text_draw_wrapped(t, tx, y + (36 - text_line_height(26)) / 2, w, 80, 26, 400, WHITE_A(230), 0, al, 36) * 36.0f; }
-  { /* Download / Copy Magnet pill button */
-    const char *dlLbl = dl_is_hls(s) ? "HLS \xe2\x80\x94 Cannot Download" : dl_is_torrent(s) ? "Copy Magnet / Torrent Link" : "Download";
+  { /* Download + Copy Link pill buttons */
+    const char *dlLbl = dl_is_hls(s) ? "Download (HLS)" : dl_is_torrent(s) ? "Download (Torrent)" : "Download";
     float bh = 50.0f, bw = text_width(dlLbl, 24, 600, 0) + 52.0f;
     float bx = rtl ? px + pw - INFO_PAD - bw : px + INFO_PAD, by = y + 26.0f;
     gfx_rrect(bx, by, bw, bh, bh * 0.5f, acc_a(0.95f));
     gfx_ring(bx, by, bw, bh, bh * 0.5f, 1.5f, WHITE_A(90));
     text_draw(dlLbl, bx + bw * 0.5f, by + (bh - text_line_height(24)) * 0.5f, 24, 600, ACC_FG, 0, 0, ALIGN_CENTER);
     hit_add(bx, by - S.infoY.v, bw, bh, NULL, info_dl_act, 0, 0);
+
+    const char *cpLbl = "Copy Link";
+    float cw = text_width(cpLbl, 24, 600, 0) + 46.0f;
+    float cx = rtl ? bx - 14.0f - cw : bx + bw + 14.0f;
+    gfx_rrect(cx, by, cw, bh, bh * 0.5f, WHITE_A(32));
+    gfx_ring(cx, by, cw, bh, bh * 0.5f, 1.0f, WHITE_A(75));
+    text_draw(cpLbl, cx + cw * 0.5f, by + (bh - text_line_height(24)) * 0.5f, 24, 600, WHITE_A(245), 0, 0, ALIGN_CENTER);
+    hit_add(cx, by - S.infoY.v, cw, bh, NULL, info_copy_act, 0, 0);
   }
   gfx_offset_pop(); gfx_opacity_pop(); gfx_clip_pop();
   /* more below: a soft hint of it at the bottom edge */
